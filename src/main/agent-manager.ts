@@ -70,21 +70,17 @@ function getRepoRoot(cwd: string): string {
 }
 
 function createWorktree(repoRoot: string, branchName: string): string {
-  // Place worktrees in .worktrees/ under the repo root
   const worktreeDir = path.join(repoRoot, '.worktrees', branchName);
 
-  // Clean up if a stale worktree exists at this path
   if (fs.existsSync(worktreeDir)) {
     try {
       gitExec(repoRoot, `worktree remove --force "${worktreeDir}"`);
     } catch {
-      // If git can't remove it, remove the directory manually
       fs.rmSync(worktreeDir, { recursive: true, force: true });
       try { gitExec(repoRoot, 'worktree prune'); } catch { /* ignore */ }
     }
   }
 
-  // Create the worktree with a new branch based on HEAD
   gitExec(repoRoot, `worktree add -b "${branchName}" "${worktreeDir}" HEAD`);
   return worktreeDir;
 }
@@ -93,21 +89,19 @@ function removeWorktree(repoRoot: string, worktreePath: string, branchName: stri
   try {
     gitExec(repoRoot, `worktree remove --force "${worktreePath}"`);
   } catch {
-    // Manual cleanup if git command fails
     if (fs.existsSync(worktreePath)) {
       fs.rmSync(worktreePath, { recursive: true, force: true });
     }
     try { gitExec(repoRoot, 'worktree prune'); } catch { /* ignore */ }
   }
 
-  // Delete the branch
   try {
     gitExec(repoRoot, `branch -D "${branchName}"`);
   } catch { /* branch may already be gone */ }
 }
 
 // ---------------------------------------------------------------------------
-// AgentManager
+// AgentManager – bidirectional streaming via stdin/stdout
 // ---------------------------------------------------------------------------
 
 export class AgentManager {
@@ -131,10 +125,12 @@ export class AgentManager {
     try {
       worktreePath = createWorktree(payload.repoRoot, branchName);
     } catch (err: any) {
-      // Emit error and return the id so the UI can show the failure
       const config: AgentConfig = {
         id,
-        ...payload,
+        name: payload.name,
+        prompt: payload.prompt,
+        color: payload.color,
+        repoRoot: payload.repoRoot,
         worktreePath: '',
         branch: branchName,
       };
@@ -180,8 +176,27 @@ export class AgentManager {
     };
 
     this.agents.set(id, entry);
-    this.launchProcess(entry, payload.prompt);
+    this.launchProcess(entry);
+    // Send the initial prompt as the first message
+    this.writeMessage(entry, payload.prompt);
     return id;
+  }
+
+  sendMessage(agentId: string, message: string): void {
+    const entry = this.agents.get(agentId);
+    if (!entry || !entry.process) return;
+
+    // Add user message to conversation
+    const userMsg: ConversationMessage = {
+      id: randomUUID(),
+      role: 'user',
+      content: message,
+      timestamp: Date.now(),
+    };
+    entry.conversation.push(userMsg);
+    this.emitEvent(agentId, { type: 'message', message: userMsg });
+
+    this.writeMessage(entry, message);
   }
 
   abortAgent(agentId: string): void {
@@ -190,20 +205,6 @@ export class AgentManager {
 
     this.killProcess(entry);
     this.setStatus(entry, 'aborted');
-  }
-
-  intervene(agentId: string, message: string): void {
-    const entry = this.agents.get(agentId);
-    if (!entry) return;
-
-    this.killProcess(entry);
-
-    if (!entry.sessionId) {
-      this.launchProcess(entry, message);
-      return;
-    }
-
-    this.launchProcess(entry, message, entry.sessionId);
   }
 
   removeWorktree(agentId: string): void {
@@ -222,13 +223,8 @@ export class AgentManager {
     for (const entry of this.agents.values()) {
       this.killProcess(entry);
     }
-    // Don't remove worktrees on app quit — user may want to review them
     this.agents.clear();
   }
-
-  // -----------------------------------------------------------------------
-  // Static helpers
-  // -----------------------------------------------------------------------
 
   static getRepoRoot(cwd: string): string {
     return getRepoRoot(cwd);
@@ -238,16 +234,14 @@ export class AgentManager {
   // Process lifecycle
   // -----------------------------------------------------------------------
 
-  private launchProcess(entry: AgentEntry, prompt: string, resumeSessionId?: string): void {
-    const args: string[] = [];
-
-    if (resumeSessionId) {
-      args.push('--resume', resumeSessionId, '-p', prompt);
-    } else {
-      args.push('-p', prompt);
-    }
-
-    args.push('--output-format', 'stream-json', '--verbose', '--dangerously-skip-permissions');
+  private launchProcess(entry: AgentEntry): void {
+    const args = [
+      '-p',
+      '--output-format', 'stream-json',
+      '--input-format', 'stream-json',
+      '--verbose',
+      '--dangerously-skip-permissions',
+    ];
 
     const child = spawn('claude', args, {
       cwd: entry.config.worktreePath,
@@ -257,7 +251,6 @@ export class AgentManager {
 
     entry.process = child;
     entry.stdoutBuffer = '';
-    this.setStatus(entry, 'thinking');
 
     child.stdout?.on('data', (chunk: Buffer) => {
       this.handleStdoutData(entry, chunk);
@@ -274,7 +267,7 @@ export class AgentManager {
     });
 
     child.on('close', (code: number | null) => {
-      if (entry.status !== 'completed' && entry.status !== 'aborted' && entry.status !== 'error') {
+      if (entry.status !== 'aborted' && entry.status !== 'error') {
         if (code !== 0 && code !== null) {
           this.emitEvent(entry.config.id, {
             type: 'error',
@@ -287,12 +280,29 @@ export class AgentManager {
     });
   }
 
+  private writeMessage(entry: AgentEntry, text: string): void {
+    if (!entry.process || !entry.process.stdin?.writable) return;
+
+    const msg = JSON.stringify({
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [{ type: 'text', text }],
+      },
+    });
+
+    entry.process.stdin.write(msg + '\n');
+    this.setStatus(entry, 'thinking');
+  }
+
   private killProcess(entry: AgentEntry): void {
     if (entry.process) {
       entry.process.removeAllListeners();
       entry.process.stdout?.removeAllListeners();
       entry.process.stderr?.removeAllListeners();
 
+      // Close stdin gracefully first, then kill
+      try { entry.process.stdin?.end(); } catch { /* ignore */ }
       entry.process.kill('SIGTERM');
       const proc = entry.process;
       setTimeout(() => {
@@ -434,6 +444,8 @@ export class AgentManager {
       tokens: { input: msg.usage.input_tokens, output: msg.usage.output_tokens },
     });
 
+    // "result" means the current turn is done — agent is now idle, waiting for next input.
+    // It does NOT mean the process exited.
     if (msg.is_error) {
       this.emitEvent(agentId, { type: 'error', error: msg.result });
       this.setStatus(entry, 'error');
@@ -443,7 +455,8 @@ export class AgentManager {
         result: msg.result,
         durationMs: msg.duration_ms,
       });
-      this.setStatus(entry, 'completed');
+      // Set to idle — agent is alive and waiting for more messages
+      this.setStatus(entry, 'idle');
     }
   }
 

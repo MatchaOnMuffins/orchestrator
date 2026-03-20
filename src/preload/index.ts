@@ -5,11 +5,11 @@ contextBridge.exposeInMainWorld('embedder', {
   spawnAgent: (payload: SpawnAgentPayload): Promise<string> =>
     ipcRenderer.invoke('agent:spawn', payload),
 
+  sendMessage: (agentId: string, message: string): Promise<void> =>
+    ipcRenderer.invoke('agent:send-message', agentId, message),
+
   abortAgent: (agentId: string): Promise<void> =>
     ipcRenderer.invoke('agent:abort', agentId),
-
-  intervene: (agentId: string, message: string): Promise<void> =>
-    ipcRenderer.invoke('agent:intervene', agentId, message),
 
   removeWorktree: (agentId: string): Promise<void> =>
     ipcRenderer.invoke('agent:remove-worktree', agentId),

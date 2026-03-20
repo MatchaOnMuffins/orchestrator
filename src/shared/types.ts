@@ -121,10 +121,8 @@ export interface AgentState {
 // IPC channel names
 export const IPC = {
   AGENT_SPAWN: "agent:spawn",
-  AGENT_MESSAGE: "agent:message",
-  AGENT_STATUS: "agent:status",
+  AGENT_SEND_MESSAGE: "agent:send-message",
   AGENT_ABORT: "agent:abort",
-  AGENT_INTERVENE: "agent:intervene",
   AGENT_EVENT: "agent:event",
   AGENTS_LIST: "agents:list",
   GET_REPO_ROOT: "repo:root",

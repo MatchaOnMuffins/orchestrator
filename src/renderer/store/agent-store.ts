@@ -6,6 +6,8 @@ import type {
   ToolCall,
 } from '../../shared/types';
 
+const MAX_PANES = 4;
+
 // UI event types dispatched from the main process via IPC
 export type AgentUIEvent =
   | { type: 'status_change'; status: AgentStatus }
@@ -19,15 +21,16 @@ export type AgentUIEvent =
 
 export interface AgentStore {
   agents: Record<string, AgentState>;
-  selectedAgentId: string | null;
-  view: 'dashboard' | 'detail';
+  focusedAgentIds: string[];    // ordered list of agents shown in panes (max 4)
+  showLaunchPanel: boolean;
 
   // Actions
   spawnAgent: (name: string, prompt: string, color: string, repoRoot: string) => Promise<void>;
+  sendMessage: (agentId: string, message: string) => void;
   abortAgent: (agentId: string) => void;
-  intervene: (agentId: string, message: string) => void;
-  selectAgent: (agentId: string | null) => void;
-  setView: (view: 'dashboard' | 'detail') => void;
+  focusAgent: (agentId: string) => void;
+  unfocusAgent: (agentId: string) => void;
+  setShowLaunchPanel: (show: boolean) => void;
 
   // Internal - called by event listener
   handleAgentEvent: (agentId: string, event: AgentUIEvent) => void;
@@ -35,8 +38,8 @@ export interface AgentStore {
 
 export const useAgentStore = create<AgentStore>((set, get) => ({
   agents: {},
-  selectedAgentId: null,
-  view: 'dashboard',
+  focusedAgentIds: [],
+  showLaunchPanel: false,
 
   spawnAgent: async (name, prompt, color, repoRoot) => {
     const agentId = await window.embedder.spawnAgent({ name, prompt, color, repoRoot });
@@ -52,7 +55,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         prompt,
         color,
         repoRoot,
-        worktreePath: '', // filled by events or known from branch convention
+        worktreePath: '',
         branch,
       },
       status: 'idle',
@@ -64,25 +67,53 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       lastActivity: now,
     };
 
-    set((state) => ({
-      agents: { ...state.agents, [agentId]: initialState },
-    }));
+    set((state) => {
+      // Auto-focus the new agent, respecting the pane cap
+      const focused = state.focusedAgentIds.includes(agentId)
+        ? state.focusedAgentIds
+        : state.focusedAgentIds.length >= MAX_PANES
+          ? [...state.focusedAgentIds.slice(1), agentId]
+          : [...state.focusedAgentIds, agentId];
+
+      return {
+        agents: { ...state.agents, [agentId]: initialState },
+        focusedAgentIds: focused,
+      };
+    });
+  },
+
+  sendMessage: (agentId, message) => {
+    window.embedder.sendMessage(agentId, message);
   },
 
   abortAgent: (agentId) => {
     window.embedder.abortAgent(agentId);
   },
 
-  intervene: (agentId, message) => {
-    window.embedder.intervene(agentId, message);
+  focusAgent: (agentId) => {
+    set((state) => {
+      // Toggle: if already focused, unfocus it
+      if (state.focusedAgentIds.includes(agentId)) {
+        return {
+          focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
+        };
+      }
+      // Cap at MAX_PANES — drop the oldest pane if full
+      const focused = state.focusedAgentIds.length >= MAX_PANES
+        ? [...state.focusedAgentIds.slice(1), agentId]
+        : [...state.focusedAgentIds, agentId];
+      return { focusedAgentIds: focused };
+    });
   },
 
-  selectAgent: (agentId) => {
-    set({ selectedAgentId: agentId });
+  unfocusAgent: (agentId) => {
+    set((state) => ({
+      focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
+    }));
   },
 
-  setView: (view) => {
-    set({ view });
+  setShowLaunchPanel: (show) => {
+    set({ showLaunchPanel: show });
   },
 
   handleAgentEvent: (agentId, event) => {
@@ -125,7 +156,6 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
       };
 
     case 'tool_end': {
-      // Attach the completed tool call to the last assistant message
       const conversation = [...agent.conversation];
       for (let i = conversation.length - 1; i >= 0; i--) {
         if (conversation[i].role === 'assistant') {
@@ -170,7 +200,7 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
     case 'completed':
       return {
         ...agent,
-        status: 'completed',
+        status: 'idle',
         lastActivity: now,
       };
 
