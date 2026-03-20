@@ -1,0 +1,478 @@
+import { spawn, ChildProcess, execSync } from 'child_process';
+import { randomUUID } from 'crypto';
+import * as path from 'path';
+import * as fs from 'fs';
+import {
+  AgentConfig,
+  AgentStatus,
+  ClaudeStreamMessage,
+  ClaudeAssistantMessage,
+  ClaudeSystemInitMessage,
+  ClaudeResultMessage,
+  ConversationMessage,
+  ToolCall,
+} from '../shared/types';
+
+// ---------------------------------------------------------------------------
+// AgentUIEvent – structured events emitted to the renderer
+// ---------------------------------------------------------------------------
+
+export type AgentUIEvent =
+  | { type: 'status_change'; status: AgentStatus }
+  | { type: 'message'; message: ConversationMessage }
+  | { type: 'tool_start'; toolCall: ToolCall }
+  | { type: 'tool_end'; toolCall: ToolCall }
+  | { type: 'file_modified'; filePath: string }
+  | { type: 'cost_update'; costUsd: number; tokens: { input: number; output: number } }
+  | { type: 'completed'; result: string; durationMs: number }
+  | { type: 'error'; error: string };
+
+// ---------------------------------------------------------------------------
+// Internal per-agent tracking
+// ---------------------------------------------------------------------------
+
+interface AgentEntry {
+  config: AgentConfig;
+  process: ChildProcess | null;
+  sessionId: string | null;
+  status: AgentStatus;
+  conversation: ConversationMessage[];
+  activeToolCalls: Map<string, ToolCall>;
+  filesModified: Set<string>;
+  tokens: { input: number; output: number };
+  costUsd: number;
+  stdoutBuffer: string;
+}
+
+// ---------------------------------------------------------------------------
+// File-modifying tool names
+// ---------------------------------------------------------------------------
+
+const FILE_MODIFY_TOOLS = new Set([
+  'Edit',
+  'Write',
+  'MultiEdit',
+  'create_file',
+  'edit_file',
+  'write_file',
+]);
+
+// ---------------------------------------------------------------------------
+// Git helpers
+// ---------------------------------------------------------------------------
+
+function gitExec(cwd: string, args: string): string {
+  return execSync(`git ${args}`, { cwd, encoding: 'utf-8' }).trim();
+}
+
+function getRepoRoot(cwd: string): string {
+  return gitExec(cwd, 'rev-parse --show-toplevel');
+}
+
+function createWorktree(repoRoot: string, branchName: string): string {
+  // Place worktrees in .worktrees/ under the repo root
+  const worktreeDir = path.join(repoRoot, '.worktrees', branchName);
+
+  // Clean up if a stale worktree exists at this path
+  if (fs.existsSync(worktreeDir)) {
+    try {
+      gitExec(repoRoot, `worktree remove --force "${worktreeDir}"`);
+    } catch {
+      // If git can't remove it, remove the directory manually
+      fs.rmSync(worktreeDir, { recursive: true, force: true });
+      try { gitExec(repoRoot, 'worktree prune'); } catch { /* ignore */ }
+    }
+  }
+
+  // Create the worktree with a new branch based on HEAD
+  gitExec(repoRoot, `worktree add -b "${branchName}" "${worktreeDir}" HEAD`);
+  return worktreeDir;
+}
+
+function removeWorktree(repoRoot: string, worktreePath: string, branchName: string): void {
+  try {
+    gitExec(repoRoot, `worktree remove --force "${worktreePath}"`);
+  } catch {
+    // Manual cleanup if git command fails
+    if (fs.existsSync(worktreePath)) {
+      fs.rmSync(worktreePath, { recursive: true, force: true });
+    }
+    try { gitExec(repoRoot, 'worktree prune'); } catch { /* ignore */ }
+  }
+
+  // Delete the branch
+  try {
+    gitExec(repoRoot, `branch -D "${branchName}"`);
+  } catch { /* branch may already be gone */ }
+}
+
+// ---------------------------------------------------------------------------
+// AgentManager
+// ---------------------------------------------------------------------------
+
+export class AgentManager {
+  private agents = new Map<string, AgentEntry>();
+  private emitEvent: (agentId: string, event: AgentUIEvent) => void;
+
+  constructor(emitEvent: (agentId: string, event: AgentUIEvent) => void) {
+    this.emitEvent = emitEvent;
+  }
+
+  // -----------------------------------------------------------------------
+  // Public API
+  // -----------------------------------------------------------------------
+
+  spawnAgent(payload: { name: string; prompt: string; color: string; repoRoot: string }): string {
+    const id = randomUUID();
+    const slugName = payload.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const branchName = `embedder/${slugName}-${id.slice(0, 8)}`;
+
+    let worktreePath: string;
+    try {
+      worktreePath = createWorktree(payload.repoRoot, branchName);
+    } catch (err: any) {
+      // Emit error and return the id so the UI can show the failure
+      const config: AgentConfig = {
+        id,
+        ...payload,
+        worktreePath: '',
+        branch: branchName,
+      };
+      const entry: AgentEntry = {
+        config,
+        process: null,
+        sessionId: null,
+        status: 'error',
+        conversation: [],
+        activeToolCalls: new Map(),
+        filesModified: new Set(),
+        tokens: { input: 0, output: 0 },
+        costUsd: 0,
+        stdoutBuffer: '',
+      };
+      this.agents.set(id, entry);
+      this.emitEvent(id, { type: 'error', error: `Failed to create worktree: ${err.message}` });
+      this.emitEvent(id, { type: 'status_change', status: 'error' });
+      return id;
+    }
+
+    const config: AgentConfig = {
+      id,
+      name: payload.name,
+      prompt: payload.prompt,
+      color: payload.color,
+      repoRoot: payload.repoRoot,
+      worktreePath,
+      branch: branchName,
+    };
+
+    const entry: AgentEntry = {
+      config,
+      process: null,
+      sessionId: null,
+      status: 'idle',
+      conversation: [],
+      activeToolCalls: new Map(),
+      filesModified: new Set(),
+      tokens: { input: 0, output: 0 },
+      costUsd: 0,
+      stdoutBuffer: '',
+    };
+
+    this.agents.set(id, entry);
+    this.launchProcess(entry, payload.prompt);
+    return id;
+  }
+
+  abortAgent(agentId: string): void {
+    const entry = this.agents.get(agentId);
+    if (!entry) return;
+
+    this.killProcess(entry);
+    this.setStatus(entry, 'aborted');
+  }
+
+  intervene(agentId: string, message: string): void {
+    const entry = this.agents.get(agentId);
+    if (!entry) return;
+
+    this.killProcess(entry);
+
+    if (!entry.sessionId) {
+      this.launchProcess(entry, message);
+      return;
+    }
+
+    this.launchProcess(entry, message, entry.sessionId);
+  }
+
+  removeWorktree(agentId: string): void {
+    const entry = this.agents.get(agentId);
+    if (!entry || !entry.config.worktreePath) return;
+
+    removeWorktree(entry.config.repoRoot, entry.config.worktreePath, entry.config.branch);
+    this.agents.delete(agentId);
+  }
+
+  getAgents(): Map<string, AgentEntry> {
+    return this.agents;
+  }
+
+  disposeAll(): void {
+    for (const entry of this.agents.values()) {
+      this.killProcess(entry);
+    }
+    // Don't remove worktrees on app quit — user may want to review them
+    this.agents.clear();
+  }
+
+  // -----------------------------------------------------------------------
+  // Static helpers
+  // -----------------------------------------------------------------------
+
+  static getRepoRoot(cwd: string): string {
+    return getRepoRoot(cwd);
+  }
+
+  // -----------------------------------------------------------------------
+  // Process lifecycle
+  // -----------------------------------------------------------------------
+
+  private launchProcess(entry: AgentEntry, prompt: string, resumeSessionId?: string): void {
+    const args: string[] = [];
+
+    if (resumeSessionId) {
+      args.push('--resume', resumeSessionId, '-p', prompt);
+    } else {
+      args.push('-p', prompt);
+    }
+
+    args.push('--output-format', 'stream-json', '--verbose', '--dangerously-skip-permissions');
+
+    const child = spawn('claude', args, {
+      cwd: entry.config.worktreePath,
+      env: { ...process.env },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    entry.process = child;
+    entry.stdoutBuffer = '';
+    this.setStatus(entry, 'thinking');
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      this.handleStdoutData(entry, chunk);
+    });
+
+    child.stderr?.on('data', (chunk: Buffer) => {
+      const text = chunk.toString();
+      console.error(`[agent:${entry.config.id}] stderr: ${text}`);
+    });
+
+    child.on('error', (err: Error) => {
+      this.emitEvent(entry.config.id, { type: 'error', error: err.message });
+      this.setStatus(entry, 'error');
+    });
+
+    child.on('close', (code: number | null) => {
+      if (entry.status !== 'completed' && entry.status !== 'aborted' && entry.status !== 'error') {
+        if (code !== 0 && code !== null) {
+          this.emitEvent(entry.config.id, {
+            type: 'error',
+            error: `Process exited with code ${code}`,
+          });
+          this.setStatus(entry, 'error');
+        }
+      }
+      entry.process = null;
+    });
+  }
+
+  private killProcess(entry: AgentEntry): void {
+    if (entry.process) {
+      entry.process.removeAllListeners();
+      entry.process.stdout?.removeAllListeners();
+      entry.process.stderr?.removeAllListeners();
+
+      entry.process.kill('SIGTERM');
+      const proc = entry.process;
+      setTimeout(() => {
+        if (!proc.killed) {
+          proc.kill('SIGKILL');
+        }
+      }, 3000);
+
+      entry.process = null;
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // NDJSON stream parsing
+  // -----------------------------------------------------------------------
+
+  private handleStdoutData(entry: AgentEntry, chunk: Buffer): void {
+    entry.stdoutBuffer += chunk.toString();
+
+    const lines = entry.stdoutBuffer.split('\n');
+    entry.stdoutBuffer = lines.pop() ?? '';
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+
+      try {
+        const msg = JSON.parse(trimmed) as ClaudeStreamMessage;
+        this.processMessage(entry, msg);
+      } catch {
+        console.warn(`[agent:${entry.config.id}] non-JSON stdout: ${trimmed}`);
+      }
+    }
+  }
+
+  private processMessage(entry: AgentEntry, msg: ClaudeStreamMessage): void {
+    switch (msg.type) {
+      case 'system':
+        this.handleSystemMessage(entry, msg);
+        break;
+
+      case 'assistant':
+        this.handleAssistantMessage(entry, msg as ClaudeAssistantMessage);
+        break;
+
+      case 'result':
+        this.handleResultMessage(entry, msg as ClaudeResultMessage);
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Message handlers
+  // -----------------------------------------------------------------------
+
+  private handleSystemMessage(entry: AgentEntry, msg: ClaudeStreamMessage): void {
+    if (msg.type !== 'system') return;
+
+    if (msg.subtype === 'init') {
+      const init = msg as ClaudeSystemInitMessage;
+      entry.sessionId = init.session_id;
+    }
+  }
+
+  private handleAssistantMessage(entry: AgentEntry, msg: ClaudeAssistantMessage): void {
+    const agentId = entry.config.id;
+    const content = msg.message.content;
+
+    if (msg.message.usage) {
+      entry.tokens.input += msg.message.usage.input_tokens;
+      entry.tokens.output += msg.message.usage.output_tokens;
+      this.emitEvent(agentId, {
+        type: 'cost_update',
+        costUsd: entry.costUsd,
+        tokens: { ...entry.tokens },
+      });
+    }
+
+    const textParts: string[] = [];
+    const toolCalls: ToolCall[] = [];
+
+    for (const block of content) {
+      if (block.type === 'text') {
+        textParts.push(block.text);
+        this.setStatus(entry, 'streaming');
+      } else if (block.type === 'tool_use') {
+        const toolCall: ToolCall = {
+          id: block.id,
+          name: block.name,
+          input: block.input,
+          timestamp: Date.now(),
+        };
+        toolCalls.push(toolCall);
+        entry.activeToolCalls.set(block.id, toolCall);
+
+        this.setStatus(entry, 'tool_running');
+        this.emitEvent(agentId, { type: 'tool_start', toolCall });
+
+        this.trackFileModifications(entry, block.name, block.input);
+      } else if (block.type === 'tool_result') {
+        const existing = entry.activeToolCalls.get(block.tool_use_id);
+        if (existing) {
+          existing.output = block.content;
+          existing.isError = block.is_error ?? false;
+          entry.activeToolCalls.delete(block.tool_use_id);
+          this.emitEvent(agentId, { type: 'tool_end', toolCall: existing });
+        }
+
+        this.setStatus(entry, 'thinking');
+      }
+    }
+
+    if (textParts.length > 0 || toolCalls.length > 0) {
+      const conversationMsg: ConversationMessage = {
+        id: msg.message.id,
+        role: 'assistant',
+        content: textParts.join(''),
+        toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+        timestamp: Date.now(),
+      };
+      entry.conversation.push(conversationMsg);
+      this.emitEvent(agentId, { type: 'message', message: conversationMsg });
+    }
+  }
+
+  private handleResultMessage(entry: AgentEntry, msg: ClaudeResultMessage): void {
+    const agentId = entry.config.id;
+
+    entry.costUsd = msg.total_cost_usd;
+    entry.tokens.input = msg.usage.input_tokens;
+    entry.tokens.output = msg.usage.output_tokens;
+
+    this.emitEvent(agentId, {
+      type: 'cost_update',
+      costUsd: msg.total_cost_usd,
+      tokens: { input: msg.usage.input_tokens, output: msg.usage.output_tokens },
+    });
+
+    if (msg.is_error) {
+      this.emitEvent(agentId, { type: 'error', error: msg.result });
+      this.setStatus(entry, 'error');
+    } else {
+      this.emitEvent(agentId, {
+        type: 'completed',
+        result: msg.result,
+        durationMs: msg.duration_ms,
+      });
+      this.setStatus(entry, 'completed');
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Helpers
+  // -----------------------------------------------------------------------
+
+  private setStatus(entry: AgentEntry, status: AgentStatus): void {
+    if (entry.status === status) return;
+    entry.status = status;
+    this.emitEvent(entry.config.id, { type: 'status_change', status });
+  }
+
+  private trackFileModifications(
+    entry: AgentEntry,
+    toolName: string,
+    input: Record<string, unknown>,
+  ): void {
+    if (!FILE_MODIFY_TOOLS.has(toolName)) return;
+
+    const filePath =
+      (input.file_path as string | undefined) ??
+      (input.path as string | undefined) ??
+      (input.filePath as string | undefined) ??
+      (input.file as string | undefined);
+
+    if (filePath && !entry.filesModified.has(filePath)) {
+      entry.filesModified.add(filePath);
+      this.emitEvent(entry.config.id, { type: 'file_modified', filePath });
+    }
+  }
+}
