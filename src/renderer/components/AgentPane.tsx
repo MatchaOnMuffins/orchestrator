@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { X, Send, Square, GitBranch, GitCommitHorizontal, GitPullRequest, FolderTree, Trash2, Hand, Archive } from "lucide-react";
+import { X, Send, Square, GitBranch, GitCommitHorizontal, GitPullRequest, FolderTree, Trash2, Hand, Archive, ArchiveRestore } from "lucide-react";
 import { useAgentStore } from "../store/agent-store";
 import ConversationView from "./ConversationView";
 import FileExplorer from "./FileExplorer";
@@ -22,6 +22,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
   const abortAgent = useAgentStore((s) => s.abortAgent);
   const deleteAgent = useAgentStore((s) => s.deleteAgent);
   const archiveAgent = useAgentStore((s) => s.archiveAgent);
+  const unarchiveAgent = useAgentStore((s) => s.unarchiveAgent);
   const unfocusAgent = useAgentStore((s) => s.unfocusAgent);
   const [input, setInput] = useState("");
   const [showFiles, setShowFiles] = useState(false);
@@ -95,11 +96,12 @@ export default function AgentPane({ agentId }: { agentId: string }) {
 
   // Initialized
   return (
-    <div className="h-full w-full flex flex-col bg-[#161320] text-[#f1eff5] min-h-0 min-w-0">
-      <div className="flex-shrink-0 border-b border-[#2c2640] px-3 py-1.5">
+    <div className={`h-full w-full flex flex-col bg-[#161320] text-[#f1eff5] min-h-0 min-w-0 ${agent.archived ? "opacity-80" : ""}`}>
+      <div className={`flex-shrink-0 border-b px-3 py-1.5 ${agent.archived ? "border-[#404059] border-dashed" : "border-[#2c2640]"}`}>
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: agent.config.color }} />
           <span className="text-sm font-semibold truncate">{agent.config.name}</span>
+          {agent.archived && <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#2c2640] text-[#6f609f] font-semibold shrink-0">Archived</span>}
           <span className="flex items-center gap-1 text-[11px] text-[#6f609f] font-mono truncate min-w-0">
             <GitBranch size={10} className="flex-shrink-0" /><span className="truncate">{agent.config.branch}</span>
           </span>
@@ -114,7 +116,9 @@ export default function AgentPane({ agentId }: { agentId: string }) {
                 title="Toggle commit panel"><GitCommitHorizontal size={13} /></button>
             </>
           )}
-          <button onClick={() => archiveAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors flex-shrink-0" title="Archive"><Archive size={13} /></button>
+          {!agent.archived && (
+            <button onClick={() => archiveAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors flex-shrink-0" title="Archive"><Archive size={13} /></button>
+          )}
           {confirmingDelete ? (
             <button onMouseDown={(e) => { e.preventDefault(); setConfirmingDelete(false); deleteAgent(agentId); }} onBlur={() => setConfirmingDelete(false)} autoFocus className="px-1.5 py-0.5 rounded bg-[#4d1933] text-[#ff6699] text-xs font-medium transition-colors flex-shrink-0">Delete?</button>
           ) : (
@@ -162,23 +166,43 @@ export default function AgentPane({ agentId }: { agentId: string }) {
         )}
       </div>
 
-      <div className="flex-shrink-0 border-t border-[#2c2640] px-3 py-2">
-        <form onSubmit={handleSubmit} className="flex items-end gap-2">
-          <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown}
-            placeholder={isDisabled ? `Agent is ${agent.status}` : "Send a message..."} disabled={isDisabled} rows={1}
-            className="flex-1 min-w-0 bg-[#2c2640] text-[#f1eff5] text-sm rounded-md px-3 py-1.5 border border-[#404059] placeholder-[#6f609f] focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc] disabled:opacity-40 disabled:cursor-not-allowed resize-none overflow-y-auto" />
-          <button type="button" disabled={isDisabled}
-            onClick={() => { const msg = "Commit your current work, push to origin, and create a PR."; setInput(msg); setTimeout(() => textareaRef.current?.focus(), 0); }}
-            className="flex items-center justify-center w-8 h-8 rounded-md bg-[#2c2640] hover:bg-[#404059] text-[#00cccc] disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0"
-            title="Insert commit & PR message">
-            <GitPullRequest size={14} />
-          </button>
-          <button type="submit" disabled={isDisabled || !input.trim()}
-            className="flex items-center justify-center w-8 h-8 rounded-md bg-[#009999] hover:bg-[#00cccc] text-[#0f0d16] disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0">
-            <Send size={14} />
-          </button>
-        </form>
-      </div>
+      {agent.archived ? (
+        <div className="flex-shrink-0 border-t border-[#2c2640] px-3 py-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-[#6f609f] flex-1">Archived — read-only preview</span>
+            <button
+              onClick={() => unarchiveAgent(agentId)}
+              className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium rounded-md bg-[#2c2640] text-[#c5bfd9] hover:bg-[#423960] transition-colors"
+            >
+              <ArchiveRestore size={12} />Restore
+            </button>
+            <button
+              onClick={() => deleteAgent(agentId)}
+              className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium rounded-md bg-[#4d1933] text-[#ff6699] hover:bg-[#662244] transition-colors"
+            >
+              <Trash2 size={12} />Delete
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex-shrink-0 border-t border-[#2c2640] px-3 py-2">
+          <form onSubmit={handleSubmit} className="flex items-end gap-2">
+            <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown}
+              placeholder={isDisabled ? `Agent is ${agent.status}` : "Send a message..."} disabled={isDisabled} rows={1}
+              className="flex-1 min-w-0 bg-[#2c2640] text-[#f1eff5] text-sm rounded-md px-3 py-1.5 border border-[#404059] placeholder-[#6f609f] focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc] disabled:opacity-40 disabled:cursor-not-allowed resize-none overflow-y-auto" />
+            <button type="button" disabled={isDisabled}
+              onClick={() => { const msg = "Commit your current work, push to origin, and create a PR."; setInput(msg); setTimeout(() => textareaRef.current?.focus(), 0); }}
+              className="flex items-center justify-center w-8 h-8 rounded-md bg-[#2c2640] hover:bg-[#404059] text-[#00cccc] disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0"
+              title="Insert commit & PR message">
+              <GitPullRequest size={14} />
+            </button>
+            <button type="submit" disabled={isDisabled || !input.trim()}
+              className="flex items-center justify-center w-8 h-8 rounded-md bg-[#009999] hover:bg-[#00cccc] text-[#0f0d16] disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0">
+              <Send size={14} />
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
