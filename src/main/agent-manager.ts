@@ -11,6 +11,8 @@ import {
   ClaudeResultMessage,
   ConversationMessage,
   ToolCall,
+  AppSettings,
+  DEFAULT_SETTINGS,
 } from '../shared/types';
 
 // ---------------------------------------------------------------------------
@@ -108,9 +110,14 @@ function removeWorktree(repoRoot: string, worktreePath: string, branchName: stri
 export class AgentManager {
   private agents = new Map<string, AgentEntry>();
   private emitEvent: (agentId: string, event: AgentUIEvent) => void;
+  private settings: AppSettings = { ...DEFAULT_SETTINGS };
 
   constructor(emitEvent: (agentId: string, event: AgentUIEvent) => void) {
     this.emitEvent = emitEvent;
+  }
+
+  updateSettings(settings: AppSettings): void {
+    this.settings = settings;
   }
 
   // -----------------------------------------------------------------------
@@ -300,9 +307,15 @@ export class AgentManager {
       '--dangerously-skip-permissions',
     );
 
+    if (this.settings.modelOverride) {
+      args.push('--model', this.settings.modelOverride);
+    }
+
+    const env = { ...process.env, ...this.settings.envVars };
+
     const child = spawn('claude', args, {
       cwd: entry.config.worktreePath,
-      env: { ...process.env },
+      env,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 

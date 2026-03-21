@@ -118,6 +118,21 @@ export interface AgentState {
   lastActivity: number;
 }
 
+// App settings
+export interface AppSettings {
+  envVars: Record<string, string>;
+  maxPanes: number;
+  modelOverride: string;
+  autoResume: boolean;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  envVars: {},
+  maxPanes: 4,
+  modelOverride: '',
+  autoResume: true,
+};
+
 // IPC channel names
 export const IPC = {
   AGENT_SPAWN: "agent:spawn",
@@ -134,6 +149,8 @@ export const IPC = {
   READ_DIR: "fs:read-dir",
   AGENT_RESTORE: "agent:restore",
   GET_CLAUDE_VERSION: "claude:version",
+  SETTINGS_LOAD: "settings:load-global",
+  SETTINGS_SAVE: "settings:save-global",
   GIT_STATUS: "git:status",
   GIT_COMMIT: "git:commit",
   GIT_STAGE: "git:stage",
