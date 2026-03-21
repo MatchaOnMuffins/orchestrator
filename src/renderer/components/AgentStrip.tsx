@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import ReactDOM from 'react-dom';
-import { Archive } from 'lucide-react';
+import { Archive, GitPullRequest } from 'lucide-react';
 import { useAgentStore } from '../store/agent-store';
 import type { AgentStatus } from '../../shared/types';
 
@@ -163,6 +163,15 @@ export default function AgentStrip() {
                     <span className="text-[11px] text-[#c5bfd9] truncate flex-1">
                       {agent.config.name || 'New agent'}
                     </span>
+                    {agent.prUrl && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); if (agent.prUrl) window.orchestrator.openExternal(agent.prUrl); }}
+                        className="text-[10px] px-1 py-0.5 rounded bg-[#1a2636] text-[#5378ac] hover:bg-[#263a50] hover:text-[#7593bd] transition-colors shrink-0"
+                        title={agent.prUrl}
+                      >
+                        <GitPullRequest size={10} />
+                      </button>
+                    )}
                     <span className={`text-[10px] shrink-0 ${isActive ? 'text-[#00ffff]' : 'text-[#6f609f]'}`}>
                       {STATUS_LABEL[agent.status]}
                     </span>

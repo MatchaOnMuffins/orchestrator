@@ -11,6 +11,13 @@ import type {
 import { AGENT_COLORS, DEFAULT_SETTINGS } from '../../shared/types';
 let colorIndex = 0;
 
+const PR_URL_RE = /https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/;
+
+function extractPrUrl(text: string): string | undefined {
+  const match = text.match(PR_URL_RE);
+  return match ? match[0] : undefined;
+}
+
 function autoName(prompt: string): string {
   const words = prompt
     .replace(/[^a-zA-Z0-9\s]/g, '')
@@ -63,6 +70,7 @@ async function persistState(state: { repoRoot: string | null; agents: Record<str
         tokensUsed: a.tokensUsed,
         costUsd: a.costUsd,
         archived: a.archived || undefined,
+        prUrl: a.prUrl || undefined,
       })),
   };
   window.orchestrator.saveState(data).catch(() => {});
@@ -170,6 +178,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         sessionId: savedAgent.sessionId ?? undefined,
         lastActivity: Date.now(),
         archived: savedAgent.archived ?? false,
+        prUrl: savedAgent.prUrl ?? undefined,
       };
 
       if (!savedAgent.archived && focusedIds.length < get().settings.maxPanes) {
@@ -400,8 +409,10 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
       return { ...agent, status: event.status, currentToolCall: clearTool ? null : agent.currentToolCall, lastActivity: now };
     }
 
-    case 'message':
-      return { ...agent, conversation: [...agent.conversation, event.message], lastActivity: now };
+    case 'message': {
+      const prUrl = agent.prUrl ?? extractPrUrl(event.message.content);
+      return { ...agent, conversation: [...agent.conversation, event.message], prUrl, lastActivity: now };
+    }
 
     case 'tool_start':
       return { ...agent, status: 'tool_running', currentToolCall: event.toolCall, lastActivity: now };
@@ -416,7 +427,8 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
           break;
         }
       }
-      return { ...agent, currentToolCall: null, conversation, lastActivity: now };
+      const prUrl = agent.prUrl ?? (event.toolCall.output ? extractPrUrl(event.toolCall.output) : undefined);
+      return { ...agent, currentToolCall: null, conversation, prUrl, lastActivity: now };
     }
 
     case 'file_modified': {
