@@ -173,14 +173,14 @@ export interface AgentEventPayload {
 
 // Agent colors palette
 export const AGENT_COLORS = [
-  "#3B82F6", // blue
-  "#10B981", // emerald
-  "#F59E0B", // amber
-  "#EF4444", // red
-  "#8B5CF6", // violet
-  "#EC4899", // pink
-  "#14B8A6", // teal
-  "#F97316", // orange
-  "#6366F1", // indigo
-  "#84CC16", // lime
+  "#00ffff", // black-500 (cyan)
+  "#8b80b3", // space-indigo-400
+  "#5378ac", // pale-sky-500
+  "#cc6699", // white-400 (pink)
+  "#8989a9", // dusty-grape-400
+  "#00cccc", // black-600
+  "#a89fc6", // space-indigo-300
+  "#7593bd", // pale-sky-400
+  "#bf4080", // white-500
+  "#6b6b94", // dusty-grape-500
 ] as const;

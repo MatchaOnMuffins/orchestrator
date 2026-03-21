@@ -4,7 +4,7 @@
 
 @layer base {
   body {
-    @apply bg-[#0f0f0f] text-gray-100 font-sans antialiased;
+    @apply bg-[#0f0d16] text-[#e2dfec] font-sans antialiased;
     font-family: 'Inter', sans-serif;
   }
 
@@ -13,7 +13,6 @@
   }
 }
 
-/* Custom scrollbar for dark theme */
 @layer utilities {
   .scrollbar-thin::-webkit-scrollbar {
     width: 6px;
@@ -22,15 +21,14 @@
     background: transparent;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: #374151;
+    background: #404059;
     border-radius: 3px;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background: #4b5563;
+    background: #6b6b94;
   }
 }
 
-/* Pulse animation for status dots */
 @keyframes pulse-dot {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }
@@ -39,15 +37,9 @@
   animation: pulse-dot 1.5s ease-in-out infinite;
 }
 
-/* macOS hidden-inset title bar spacing */
-.titlebar-pad {
-  padding-top: env(titlebar-area-height, 38px);
-}
-
 .drag-region {
   -webkit-app-region: drag;
 }
-
 .drag-region button,
 .drag-region input,
 .drag-region a {

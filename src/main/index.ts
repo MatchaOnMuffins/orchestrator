@@ -12,7 +12,7 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
-    backgroundColor: '#0f0f0f',
+    backgroundColor: '#0f0d16',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,

@@ -13,38 +13,20 @@ export default function PaneGrid() {
   const count = focusedAgentIds.length;
 
   if (count === 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-sm text-gray-500">
-        Click an agent above to open a pane
-      </div>
-    );
+    return <div className="flex flex-1 items-center justify-center text-sm text-[#404059]">Click an agent above to open a pane</div>;
   }
 
-  const layoutClass = gridClasses[count] ?? 'grid-cols-2 grid-rows-2';
-
   return (
-    <div className={`grid min-h-0 flex-1 ${layoutClass}`}>
+    <div className={`grid min-h-0 flex-1 ${gridClasses[count] ?? 'grid-cols-2 grid-rows-2'}`}>
       {focusedAgentIds.map((id, index) => (
-        <div
-          key={id}
-          className={[
-            'min-h-0 min-w-0 overflow-hidden border-gray-700',
-            // For 3 panes, first child spans full width on the top row
-            count === 3 && index === 0 ? 'col-span-2' : '',
-            // Right border for left-column panes (when there are 2 columns)
-            count >= 2 && index % 2 === 0 && index !== focusedAgentIds.length - 1 && !(count === 3 && index === 0)
-              ? 'border-r'
-              : '',
-            // Bottom border for top-row panes
-            count >= 3 && index < (count === 3 ? 1 : 2)
-              ? 'border-b'
-              : '',
-            // For 3 panes, the first (top, full-width) pane gets a bottom border
-            count === 3 && index === 0 ? 'border-b' : '',
-            // For 3 panes, the left pane in the bottom row gets a right border
-            count === 3 && index === 1 ? 'border-r' : '',
-          ].filter(Boolean).join(' ')}
-        >
+        <div key={id} className={[
+          'min-h-0 min-w-0 overflow-hidden border-[#2c2640]',
+          count === 3 && index === 0 ? 'col-span-2' : '',
+          count >= 2 && index % 2 === 0 && index !== focusedAgentIds.length - 1 && !(count === 3 && index === 0) ? 'border-r' : '',
+          count >= 3 && index < (count === 3 ? 1 : 2) ? 'border-b' : '',
+          count === 3 && index === 0 ? 'border-b' : '',
+          count === 3 && index === 1 ? 'border-r' : '',
+        ].filter(Boolean).join(' ')}>
           <AgentPane agentId={id} />
         </div>
       ))}

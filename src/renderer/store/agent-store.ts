@@ -326,10 +326,10 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
       return { ...agent, costUsd: event.costUsd, tokensUsed: { input: event.tokens.input, output: event.tokens.output }, lastActivity: now };
 
     case 'completed':
-      return { ...agent, status: 'idle', lastActivity: now };
+      return { ...agent, status: 'idle', currentToolCall: null, lastActivity: now };
 
     case 'error':
-      return { ...agent, status: 'error', error: event.error, lastActivity: now };
+      return { ...agent, status: 'error', error: event.error, currentToolCall: null, lastActivity: now };
 
     case 'session_init':
       return { ...agent, sessionId: event.sessionId, lastActivity: now };
