@@ -83,20 +83,24 @@ export default function App() {
 
   return (
     <div className="h-screen bg-[#0f0f0f] text-gray-100 flex flex-col">
+      {/* Title bar — fully draggable */}
       <div
-        className="flex items-center gap-2 shrink-0 border-b border-white/10 bg-[#0f0f0f] pl-20 pr-3 h-10"
+        className="flex items-end shrink-0 bg-[#0f0f0f] pl-20 pr-3 pt-1 pb-0 border-b border-white/10"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
-        <span className="text-xs font-semibold text-gray-400 shrink-0 select-none">
+        <span className="text-[11px] font-semibold text-gray-500 shrink-0 select-none mb-1.5 mr-3">
           {projectName}
         </span>
 
-        <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties} className="flex-1 min-w-0">
-          <AgentStrip />
-        </div>
+        {/* Tabs sit at bottom of the bar */}
+        <AgentStrip />
 
+        {/* Spacer — stays draggable */}
+        <div className="flex-1 min-w-[60px]" />
+
+        {/* Right controls */}
         <div
-          className="flex items-center gap-3 shrink-0"
+          className="flex items-center gap-2 shrink-0 mb-1.5"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           {totalCost > 0 && (
@@ -106,9 +110,9 @@ export default function App() {
           )}
           <button
             onClick={createAgent}
-            className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded bg-white/10 hover:bg-white/15 text-gray-300 transition-colors"
+            className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded bg-white/10 hover:bg-white/15 text-gray-300 transition-colors"
           >
-            <Plus size={12} />
+            <Plus size={11} />
             New
           </button>
         </div>
