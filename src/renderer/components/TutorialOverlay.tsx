@@ -108,7 +108,7 @@ function computePosition(
   return { style, arrowStyle, arrowClass };
 }
 
-function Tooltip({ config, targetRect }: { config: TooltipConfig; targetRect: DOMRect }) {
+function Tooltip({ config, targetRect, onSkip }: { config: TooltipConfig; targetRect: DOMRect; onSkip?: () => void }) {
   const { position, title, description, icon } = config;
   const { style, arrowStyle, arrowClass } = computePosition(position, targetRect);
 
@@ -121,6 +121,11 @@ function Tooltip({ config, targetRect }: { config: TooltipConfig; targetRect: DO
           <div>
             <p className="text-sm font-semibold text-[#f1eff5] mb-0.5">{title}</p>
             <p className="text-xs text-[#8b80b3] leading-relaxed">{description}</p>
+            {onSkip && (
+              <button onClick={onSkip} className="text-[10px] text-[#404059] hover:text-[#6f609f] mt-1.5 transition-colors">
+                Skip tutorial
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -197,7 +202,7 @@ function SingleTooltipStep({ config, onDismiss }: { config: TooltipConfig; onDis
   return ReactDOM.createPortal(
     <>
       <SpotlightOverlay rects={[targetRect]} />
-      <Tooltip config={config} targetRect={targetRect} />
+      <Tooltip config={config} targetRect={targetRect} onSkip={onDismiss} />
     </>,
     document.body,
   );
@@ -213,7 +218,7 @@ function MultiTooltipStep({ configs, onDismiss }: { configs: TooltipConfig[]; on
     <>
       <SpotlightOverlay rects={validPairs.map((p) => p.rect)} />
       {validPairs.map((p, i) => (
-        <Tooltip key={i} config={p.config} targetRect={p.rect} />
+        <Tooltip key={i} config={p.config} targetRect={p.rect} onSkip={i === 0 ? onDismiss : undefined} />
       ))}
     </>,
     document.body,
@@ -234,15 +239,6 @@ export default function TutorialOverlay() {
     <>
       {singleConfig && <SingleTooltipStep config={singleConfig} onDismiss={dismissTutorial} />}
       {multiConfigs && <MultiTooltipStep configs={multiConfigs} onDismiss={dismissTutorial} />}
-      {ReactDOM.createPortal(
-        <button
-          className="fixed bottom-4 right-4 z-[10002] px-3 py-1.5 text-xs text-[#6f609f] hover:text-[#c5bfd9] bg-[#1a1630] border border-[#2c2640] rounded-md hover:bg-[#2c2640] transition-colors"
-          onClick={dismissTutorial}
-        >
-          Skip tutorial
-        </button>,
-        document.body,
-      )}
     </>
   );
 }
