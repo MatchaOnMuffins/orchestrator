@@ -113,7 +113,9 @@ export default function AgentStrip() {
       {activeAgents.map((agent) => {
         const isFocused = focusedSet.has(agent.config.id);
         const isActive = agent.status === 'thinking' || agent.status === 'tool_running' || agent.status === 'streaming';
-        const name = agent.config.name || 'New agent';
+        const name = agent.config.prompt
+          ? agent.config.prompt.slice(0, 60).replace(/\s+/g, ' ').trim() + (agent.config.prompt.length > 60 ? '…' : '')
+          : agent.config.name || 'New agent';
         return (
           <button
             key={agent.config.id}
@@ -126,7 +128,7 @@ export default function AgentStrip() {
             ].join(' ')}
           >
             <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: agent.config.color }} />
-            <span className="max-w-[140px] truncate">{name}</span>
+            <span className="max-w-[240px] truncate">{name}</span>
             <span className={isActive ? 'text-[#00ffff]' : 'text-[#404059]'}>
               <StatusDot status={agent.status} />
             </span>
