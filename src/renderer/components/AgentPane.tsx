@@ -23,6 +23,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
   const unfocusAgent = useAgentStore((s) => s.unfocusAgent);
   const [input, setInput] = useState("");
   const [showFiles, setShowFiles] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const isUninitialized = !agent?.config.branch;
   const isDisabled = !agent || (!isUninitialized && DISABLED_STATUSES.includes(agent.status));
@@ -51,7 +52,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
             <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: agent.config.color }} />
             <span className="text-sm text-[#8b80b3]">New agent</span>
             <div className="flex-1" />
-            <button onClick={() => deleteAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors"><X size={14} /></button>
+            <button onClick={() => deleteAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors" title="Close"><X size={14} /></button>
           </div>
         </div>
         <div className="flex-1 flex items-center justify-center">
@@ -87,7 +88,11 @@ export default function AgentPane({ agentId }: { agentId: string }) {
               className={`p-1 rounded transition-colors flex-shrink-0 ${showFiles ? "bg-[#006666] text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
               title="Toggle file explorer"><FolderTree size={13} /></button>
           )}
-          <button onClick={() => deleteAgent(agentId)} className="p-1 rounded hover:bg-[#4d1933] text-[#6f609f] hover:text-[#cc6699] transition-colors flex-shrink-0" title="Delete"><Trash2 size={13} /></button>
+          {confirmingDelete ? (
+            <button onMouseDown={(e) => { e.preventDefault(); setConfirmingDelete(false); deleteAgent(agentId); }} onBlur={() => setConfirmingDelete(false)} autoFocus className="px-1.5 py-0.5 rounded bg-[#4d1933] text-[#ff6699] text-xs font-medium transition-colors flex-shrink-0">Delete?</button>
+          ) : (
+            <button onClick={() => setConfirmingDelete(true)} className="p-1 rounded hover:bg-[#4d1933] text-[#6f609f] hover:text-[#cc6699] transition-colors flex-shrink-0" title="Delete"><Trash2 size={13} /></button>
+          )}
           <button onClick={() => unfocusAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors flex-shrink-0"><X size={14} /></button>
         </div>
         <div className="flex items-center gap-2 mt-0.5 min-w-0">
