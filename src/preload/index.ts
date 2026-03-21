@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry } from '../shared/types';
+import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry, GitStatusResult } from '../shared/types';
 
 contextBridge.exposeInMainWorld('orchestrator', {
   spawnAgent: (payload: SpawnAgentPayload): Promise<string> =>
@@ -37,6 +37,15 @@ contextBridge.exposeInMainWorld('orchestrator', {
 
   readDir: (dirPath: string): Promise<DirEntry[]> =>
     ipcRenderer.invoke('fs:read-dir', dirPath),
+
+  gitStatus: (worktreePath: string): Promise<GitStatusResult> =>
+    ipcRenderer.invoke('git:status', worktreePath),
+
+  gitStage: (worktreePath: string, filePath: string, stage: boolean): Promise<void> =>
+    ipcRenderer.invoke('git:stage', worktreePath, filePath, stage),
+
+  gitCommit: (worktreePath: string, message: string): Promise<void> =>
+    ipcRenderer.invoke('git:commit', worktreePath, message),
 
   onAgentEvent: (callback: (payload: AgentEventPayload) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: AgentEventPayload) =>
