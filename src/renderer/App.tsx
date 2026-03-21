@@ -81,7 +81,7 @@ export default function App() {
   return (
     <div className="h-screen bg-[#0f0d16] text-[#e2dfec] flex flex-col">
       <div
-        className="flex items-end shrink-0 bg-[#0f0d16] pl-20 pr-3 pt-1 pb-0 border-b border-[#2c2640]"
+        className="flex items-end shrink-0 bg-[#0f0d16] pl-20 pr-3 pt-1 pb-0 border-b border-[#2c2640] relative z-10"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         <span className="text-[11px] font-semibold text-[#6f609f] shrink-0 select-none mb-1.5 mr-3">

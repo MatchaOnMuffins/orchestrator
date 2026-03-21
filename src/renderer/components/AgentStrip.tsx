@@ -109,8 +109,8 @@ export default function AgentStrip() {
 
   return (
     <div
-      className="flex items-end gap-0.5 overflow-x-auto shrink-0"
-      style={{ scrollbarWidth: 'none', WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+      className="flex items-end gap-0.5 min-w-0"
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
       {/* Archive dropdown — left side */}
       {archivedAgents.length > 0 && (
@@ -165,6 +165,10 @@ export default function AgentStrip() {
       )}
 
       {/* Active agent tabs */}
+      <div
+        className="flex items-end gap-0.5 overflow-x-auto min-w-0"
+        style={{ scrollbarWidth: 'none' } as React.CSSProperties}
+      >
       {activeAgents.map((agent) => (
         <AgentTab
           key={agent.config.id}
@@ -173,6 +177,7 @@ export default function AgentStrip() {
           onFocus={focusAgent}
         />
       ))}
+      </div>
     </div>
   );
 }
