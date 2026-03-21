@@ -179,6 +179,7 @@ export const IPC = {
   GIT_STAGE: "git:stage",
   IMAGE_SAVE: "image:save",
   IMAGE_LOAD: "image:load",
+  OPEN_EXTERNAL: "shell:open-external",
   OPEN_IN_EDITOR: "handoff:open-editor",
   OPEN_IN_TERMINAL: "handoff:open-terminal",
 } as const;
