@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, shell } from 'electron';
+import { contextBridge, ipcRenderer } from 'electron';
 import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry, AppSettings, GitStatusResult } from '../shared/types';
 
 contextBridge.exposeInMainWorld('orchestrator', {
@@ -60,7 +60,7 @@ contextBridge.exposeInMainWorld('orchestrator', {
     ipcRenderer.invoke('image:load', repoRoot, filename),
 
   openExternal: (url: string): void => {
-    shell.openExternal(url);
+    ipcRenderer.invoke('shell:open-external', url);
   },
 
   onAgentEvent: (callback: (payload: AgentEventPayload) => void): (() => void) => {

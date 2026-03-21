@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow, dialog, app } from 'electron';
+import { ipcMain, BrowserWindow, dialog, app, shell } from 'electron';
 import { execSync } from 'child_process';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
@@ -212,6 +212,10 @@ export function setupIpcHandlers(getWindow: () => BrowserWindow | null): AgentMa
     const filePath = path.join(repoRoot, STATE_DIR, 'images', filename);
     if (!fs.existsSync(filePath)) return null;
     return fs.readFileSync(filePath).toString('base64');
+  });
+
+  ipcMain.handle(IPC.OPEN_EXTERNAL, (_event, url: string): void => {
+    shell.openExternal(url);
   });
 
   return agentManager;

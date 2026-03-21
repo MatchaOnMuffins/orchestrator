@@ -173,6 +173,7 @@ export const IPC = {
   GIT_STAGE: "git:stage",
   IMAGE_SAVE: "image:save",
   IMAGE_LOAD: "image:load",
+  OPEN_EXTERNAL: "shell:open-external",
 } as const;
 
 export interface DirEntry {
