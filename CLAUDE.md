@@ -23,12 +23,32 @@ npx tsc -p tsconfig.main.json --noEmit && npx tsc -p tsconfig.preload.json --noE
 
 ## Architecture
 
-- **Electron main** (`src/main/`) — spawns `claude` CLI processes with `--output-format stream-json --verbose --dangerously-skip-permissions`, parses NDJSON stream, emits structured `AgentUIEvent`s over IPC
+- **Electron main** (`src/main/`) — spawns `claude` CLI processes with `-p --output-format stream-json --input-format stream-json --verbose --dangerously-skip-permissions`, parses NDJSON stream, emits structured `AgentUIEvent`s over IPC
 - **Preload** (`src/preload/`) — `contextBridge` exposing `window.embedder` API. Compiles to CJS via `tsconfig.preload.json`
-- **Renderer** (`src/renderer/`) — React 19 + Zustand 5 + Tailwind 3.4, bundled by Vite. Dashboard grid view → click into AgentDetail
+- **Renderer** (`src/renderer/`) — React 19 + Zustand 5 + Tailwind 3.4, bundled by Vite. Tmux-like pane layout with tab strip
 - **Shared types** (`src/shared/types.ts`) — used by all three targets
 
-Each agent gets its own **git worktree** (`git worktree add`) with a branch named `embedder/<slug>-<uuid8>`. Worktrees live in `<repo>/.worktrees/`. Preserved after completion for review/merge.
+### Agent lifecycle
+1. User clicks "+ New" → empty pane appears (no worktree, no process)
+2. User types first message → worktree created (`git worktree add`), process spawns, message sent
+3. Agent name auto-derived from prompt, color auto-assigned
+4. Agent stays alive between turns via bidirectional stdin/stdout streaming
+5. User can send follow-up messages at any time
+6. Delete (trash icon) → kills process, removes worktree + branch, clears state
+
+Each agent gets its own **git worktree** with a branch named `embedder/<slug>-<uuid8>`. Worktrees live in `<repo>/.worktrees/`.
+
+### Bidirectional streaming
+- Agents use `--input-format stream-json` for persistent processes (not one-shot `-p`)
+- Send messages by writing to stdin: `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"..."}]}}`
+- Process stays alive until aborted or deleted
+- `--resume <sessionId>` used when restoring agents from saved state
+
+### State persistence
+- Project state saved to `<repo>/.embedder/state.json`
+- Stores: agent configs, session IDs, full conversation history, costs, files modified
+- On project reopen: agents restored with `--resume` to reconnect Claude's context
+- Conversations visible in UI immediately on restore
 
 ## Key Patterns
 
@@ -38,11 +58,15 @@ Each agent gets its own **git worktree** (`git worktree add`) with a branch name
 - Preload path from main: `path.join(__dirname, '..', '..', 'preload', 'preload', 'index.js')`
 - Renderer tsconfig includes `src/preload/types.d.ts` for `Window.embedder` typing
 - Agent events flow: claude CLI stdout → NDJSON parse → `AgentUIEvent` → IPC `agent:event` → Zustand store
+- Lazy agent init: `createAgent()` makes UI-only entry, `sendMessage()` triggers worktree + process on first call
+- Agent ID swaps from local placeholder to real ID after spawn (store replaces key + updates focusedAgentIds)
 
 ## Important Notes
 
 - `claude --output-format stream-json` requires `--verbose` flag or it errors
-- `process.cwd()` doesn't exist in renderer — use IPC `repo:root` to resolve git roots
+- `process.cwd()` doesn't exist in renderer — use IPC `repo:root` or `dialog:pick-folder`
 - The `AgentEventPayload.event` type in shared types is `ClaudeStreamMessage` but the actual IPC payload is `AgentUIEvent` (transformed by main process) — cast through `unknown` at the boundary
 - Don't add `"type": "module"` to package.json — main/preload compile to CJS and would break
-- `.worktrees/` is gitignored
+- `.worktrees/` and `.embedder/` are gitignored
+- Must clear `currentToolCall` on `completed` and `error` events or the tool spinner persists
+- Color palette: space-indigo (surfaces), dusty-grape (borders), pale-sky (tool accents), black/cyan (active/focus), white/pink (errors). All hex values — no Tailwind color classes
