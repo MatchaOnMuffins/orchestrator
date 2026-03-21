@@ -192,22 +192,28 @@ export function normalizeWorktreePath(filePath: string, repoRoot?: string): stri
   if (repoRoot) {
     const worktreePrefix = repoRoot + '/.worktrees/';
     if (filePath.startsWith(worktreePrefix)) {
-      // Strip repoRoot/.worktrees/<branch>/ prefix
+      // Strip repoRoot/.worktrees/ prefix, then strip the branch directory
+      // Branch can be multi-segment (e.g. orchestrator/slug-uuid), so match
+      // against known branch pattern: orchestrator/<slug>/ or just <slug>/
       const afterWorktrees = filePath.slice(worktreePrefix.length);
+      const orchPrefix = afterWorktrees.match(/^orchestrator\/[^/]+\//);
+      if (orchPrefix) return afterWorktrees.slice(orchPrefix[0].length);
       const slashIdx = afterWorktrees.indexOf('/');
       return slashIdx >= 0 ? afterWorktrees.slice(slashIdx + 1) : afterWorktrees;
     }
-    // Also handle paths relative to repoRoot directly
     if (filePath.startsWith(repoRoot + '/')) {
       return filePath.slice(repoRoot.length + 1);
     }
   }
-  // Fallback: strip via pattern (absolute or relative paths containing .worktrees/)
-  const stripped = filePath.replace(/^.*?\.worktrees\/[^/]+\//, '');
+  // Fallback: strip via pattern (handles .worktrees/orchestrator/<slug>/ or .worktrees/<slug>/)
+  const stripped = filePath.replace(/^.*?\.worktrees\/(?:orchestrator\/)?[^/]+\//, '');
   if (stripped !== filePath) return stripped;
-  // Also handle orchestrator/<slug>/ prefix (relative worktree paths)
+  // Handle orchestrator/<slug>/path or bare <slug-uuid>/path from partially stripped paths
   const orchMatch = filePath.match(/^orchestrator\/[^/]+\/(.+)$/);
   if (orchMatch) return orchMatch[1];
+  // Handle bare slug-uuid/path (8+ hex chars at end of first segment)
+  const slugMatch = filePath.match(/^[a-z0-9-]+-[0-9a-f]{8,}\/(.+)$/);
+  if (slugMatch) return slugMatch[1];
   return filePath;
 }
 
