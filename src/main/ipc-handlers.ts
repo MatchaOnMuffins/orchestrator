@@ -13,11 +13,13 @@ function statePath(repoRoot: string): string {
   return path.join(repoRoot, STATE_DIR, STATE_FILE);
 }
 
-export function setupIpcHandlers(mainWindow: BrowserWindow): AgentManager {
+export function setupIpcHandlers(getWindow: () => BrowserWindow | null): AgentManager {
   agentManager = new AgentManager((agentId: string, event: AgentUIEvent) => {
-    if (mainWindow.isDestroyed()) return;
-    mainWindow.webContents.send(IPC.AGENT_EVENT, { agentId, event });
+    const win = getWindow();
+    if (!win || win.isDestroyed()) return;
+    win.webContents.send(IPC.AGENT_EVENT, { agentId, event });
   });
+
 
   ipcMain.handle(IPC.AGENT_SPAWN, (_event, payload: SpawnAgentPayload): string => {
     if (!agentManager) throw new Error('AgentManager not initialised');
@@ -56,7 +58,8 @@ export function setupIpcHandlers(mainWindow: BrowserWindow): AgentManager {
   });
 
   ipcMain.handle(IPC.PICK_FOLDER, async (): Promise<string | null> => {
-    const result = await dialog.showOpenDialog(mainWindow, {
+    const win = getWindow();
+    const result = await dialog.showOpenDialog(win!, {
       properties: ['openDirectory'],
       title: 'Open a git repository',
     });

@@ -61,8 +61,10 @@ function createWindow(): void {
     titleBarStyle: 'hiddenInset',
   });
 
-  // Set up IPC handlers before loading content
-  agentManager = setupIpcHandlers(mainWindow);
+  // Only set up IPC handlers once — re-creating the window shouldn't re-register them
+  if (!agentManager) {
+    agentManager = setupIpcHandlers(() => mainWindow);
+  }
 
   if (isDev) {
     mainWindow.loadURL('http://localhost:5173');
