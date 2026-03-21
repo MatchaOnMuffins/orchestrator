@@ -298,8 +298,10 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
   const now = Date.now();
 
   switch (event.type) {
-    case 'status_change':
-      return { ...agent, status: event.status, lastActivity: now };
+    case 'status_change': {
+      const clearTool = event.status === 'idle' || event.status === 'error' || event.status === 'aborted';
+      return { ...agent, status: event.status, currentToolCall: clearTool ? null : agent.currentToolCall, lastActivity: now };
+    }
 
     case 'message':
       return { ...agent, conversation: [...agent.conversation, event.message], lastActivity: now };
