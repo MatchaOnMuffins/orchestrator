@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Plus, Trash2 } from 'lucide-react';
+import { X, Plus, Trash2, RotateCcw } from 'lucide-react';
 import type { AppSettings } from '../../shared/types';
 import { DEFAULT_SETTINGS } from '../../shared/types';
 import { useAgentStore } from '../store/agent-store';
@@ -11,6 +11,7 @@ interface Props {
 export default function SettingsModal({ onClose }: Props) {
   const settings = useAgentStore((s) => s.settings);
   const saveSettings = useAgentStore((s) => s.saveSettings);
+  const startTutorial = useAgentStore((s) => s.startTutorial);
 
   const [draft, setDraft] = useState<AppSettings>({ ...settings });
   const [envEntries, setEnvEntries] = useState<[string, string][]>(
@@ -150,6 +151,28 @@ export default function SettingsModal({ onClose }: Props) {
               value={draft.modelOverride}
               onChange={(e) => setDraft({ ...draft, modelOverride: e.target.value })}
             />
+          </section>
+
+          {/* Replay Tutorial */}
+          <section>
+            <div className="flex items-center justify-between">
+              <div>
+                <label className="block text-xs font-medium" style={{ color: '#c5bfd9' }}>
+                  Tutorial
+                </label>
+                <p className="text-[11px] mt-0.5" style={{ color: '#6f609f' }}>
+                  Replay the onboarding walkthrough.
+                </p>
+              </div>
+              <button
+                onClick={() => { startTutorial(); onClose(); }}
+                className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded border border-[#404059]
+                           text-[#8b80b3] hover:bg-[#2c2640] hover:text-[#c5bfd9] transition-colors"
+              >
+                <RotateCcw size={11} />
+                Replay
+              </button>
+            </div>
           </section>
 
           {/* Auto-Resume */}

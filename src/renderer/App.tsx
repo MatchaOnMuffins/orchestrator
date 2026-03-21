@@ -5,6 +5,7 @@ import { useAgentEvents } from './hooks/use-agent-events';
 import AgentStrip from './components/AgentStrip';
 import PaneGrid from './components/PaneGrid';
 import SettingsModal from './components/SettingsModal';
+import TutorialOverlay from './components/TutorialOverlay';
 
 function ProjectPicker() {
   const setRepoRoot = useAgentStore((s) => s.setRepoRoot);
@@ -108,6 +109,7 @@ export default function App() {
           </button>
           <button
             onClick={createAgent}
+            data-tutorial="new-agent-btn"
             className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded
                        bg-[#009999] hover:bg-[#00cccc] text-[#0f0d16] transition-colors"
           >
@@ -120,6 +122,7 @@ export default function App() {
       <PaneGrid />
 
       {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
+      <TutorialOverlay />
     </div>
   );
 }
