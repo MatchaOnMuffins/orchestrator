@@ -309,15 +309,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         });
         persistState(get());
 
-        // Tutorial: advance from give-task to watch-work
+        // Tutorial: advance from give-task to watch-work (archive + PR tooltips)
         if (get().tutorialStep === 'give-task') {
           get().advanceTutorial('watch-work');
-          // Auto-dismiss after a few seconds
-          setTimeout(() => {
-            if (get().tutorialStep === 'watch-work') {
-              get().advanceTutorial('done');
-            }
-          }, 6000);
         }
       } catch (err) {
         console.error('Failed to spawn agent:', err);

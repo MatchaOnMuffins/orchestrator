@@ -175,7 +175,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
             </>
           )}
           {!agent.archived && (
-            <button onClick={() => archiveAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors flex-shrink-0" title="Archive"><Archive size={13} /></button>
+            <button data-tutorial="archive-btn" onClick={() => archiveAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors flex-shrink-0" title="Archive"><Archive size={13} /></button>
           )}
           <button onClick={() => setShowDeleteModal(true)} className="p-1 rounded hover:bg-[#4d1933] text-[#6f609f] hover:text-[#cc6699] transition-colors flex-shrink-0" title="Delete"><Trash2 size={13} /></button>
           <button onClick={() => unfocusAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors flex-shrink-0"><X size={14} /></button>
@@ -245,7 +245,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
             <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} onPaste={handlePaste}
               placeholder={isDisabled ? `Agent is ${agent.status}` : "Send a message..."} disabled={isDisabled} rows={1}
               className="flex-1 min-w-0 bg-[#2c2640] text-[#f1eff5] text-sm rounded-md px-3 py-1.5 border border-[#404059] placeholder-[#6f609f] focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc] disabled:opacity-40 disabled:cursor-not-allowed resize-none overflow-y-auto" />
-            <button type="button" disabled={isDisabled}
+            <button type="button" disabled={isDisabled} data-tutorial="pr-btn"
               onClick={() => { const msg = "Commit your current work, push to origin, and create a PR."; setInput(msg); setTimeout(() => textareaRef.current?.focus(), 0); }}
               className="flex items-center justify-center w-8 h-8 rounded-md bg-[#2c2640] hover:bg-[#404059] text-[#00cccc] disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0"
               title="Insert commit & PR message">
