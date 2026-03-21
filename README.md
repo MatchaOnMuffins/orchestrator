@@ -1,108 +1,152 @@
+<div align="center">
+
 # Orchestrator
 
-A desktop app for running multiple Claude Code agents in parallel, each in its own isolated git worktree. Built with Electron, React, and TypeScript.
+**Run multiple Claude Code agents in parallel, each in its own isolated git worktree.**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Electron](https://img.shields.io/badge/Electron-35-47848F.svg)](https://www.electronjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6.svg)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
 
 ![Orchestrator running 4 agents simultaneously](assets/orchestrator.png)
 
-## What it does
+</div>
 
-Orchestrator lets you spin up multiple Claude Code instances against the same repository simultaneously. Each agent works in its own git branch and worktree, so they never conflict with each other.
+---
 
-- **Tmux-like pane layout** — view 1-4 agents side by side with auto-arranging grid
+Orchestrator is a desktop application that lets you spin up multiple [Claude Code](https://claude.com/product/claude-code) instances against the same repository simultaneously. Each agent works in its own git branch and worktree, so they never step on each other.
+
+## Features
+
+- **Parallel agents** — run 1-10 Claude Code instances side by side
+- **Isolated worktrees** — each agent gets its own `git worktree` and branch, created automatically on first message
 - **Bidirectional streaming** — agents stay alive between turns; send follow-up messages anytime
-- **Isolated worktrees** — each agent gets its own `git worktree` branch, created on first message
-- **Deep observability** — see every tool call, file modification, token count, and cost in real time
+- **Tmux-like layout** — auto-arranging pane grid (1, 2, 2x2) with tab switching
+- **Deep observability** — every tool call, file modification, token count, and cost in real time
 - **Per-agent file explorer** — browse each agent's worktree to see what changed
-- **Session persistence** — close and reopen the app; agents resume where they left off via `--resume`
-- **Lazy initialization** — create empty agent panes, worktree only created when you send the first message
+- **Session persistence** — close and reopen; agents resume exactly where they left off
+- **Lazy initialization** — create empty panes first, worktree only provisioned when you send the first task
 
-## Getting started
+## Quick start
 
 ### Prerequisites
 
-- Node.js 18+
-- [Claude Code CLI](https://www.npmjs.com/package/@anthropic-ai/claude-code) installed globally
-- A git repository to work in
+- **Node.js 18+**
+- **[Claude Code CLI](https://www.npmjs.com/package/@anthropic-ai/claude-code)** installed and authenticated
+- A **git repository** to work in
 
-### Install and run
+### Install
 
 ```bash
-git clone git@github.com:MatchaOnMuffins/orchestrator.git
+git clone https://github.com/MatchaOnMuffins/orchestrator.git
 cd orchestrator
 npm install
+```
+
+### Run
+
+```bash
 npm run dev:electron
 ```
 
-This starts Vite (renderer), TypeScript watchers (main + preload), and Electron concurrently.
+This starts the Vite dev server, TypeScript watchers for main and preload, and Electron concurrently.
 
-### Usage
+## Usage
 
-1. **Open a project** — native folder picker, validates it's a git repo
-2. **Create an agent** — click "+ New", an empty pane appears
-3. **Give it a task** — type in the pane's input bar, hit Enter
-4. A worktree and Claude process are created automatically
-5. **Watch it work** — tool calls stream in real time with expandable details
-6. **Send follow-ups** — agents stay alive, type another message anytime
-7. **Run multiple** — create more agents, they tile automatically (up to 4 panes)
+| Step | Action |
+|------|--------|
+| 1 | Open a project folder (native OS dialog, validates it's a git repo) |
+| 2 | Click **+ New** to create an empty agent pane |
+| 3 | Type a task in the input bar and press Enter |
+| 4 | A worktree and Claude process are created automatically |
+| 5 | Watch tool calls stream in real time with expandable details |
+| 6 | Send follow-up messages — agents stay alive between turns |
+| 7 | Create more agents — panes tile automatically |
 
-Click agent tabs to focus/unfocus panes. Use the trash icon to delete an agent (removes the worktree and branch). Use the folder icon to browse an agent's worktree files.
+**Keyboard & controls:**
+- Click tabs to focus/unfocus panes
+- Trash icon deletes an agent (removes worktree and branch)
+- Folder icon toggles the per-agent file explorer
+- Abort button stops a running agent mid-task
+
+## How it works
+
+```
+┌─────────────────────────────────────────────────────┐
+│  project  [Agent 1] [Agent 2] [Agent 3]    + New   │
+├────────────────────────┬────────────────────────────┤
+│  Agent 1               │  Agent 2                   │
+│  orchestrator/auth-... │  orchestrator/api-...      │
+│                        │                            │
+│  ▸ Read  src/auth.ts   │  I'll refactor the API     │
+│  ▸ Edit  src/auth.ts   │  endpoints to use...       │
+│  ▸ Bash  npm test      │  ▸ Read  src/api/v2.ts     │
+│                        │                            │
+│  [Send a message...]   │  [Send a message...]       │
+└────────────────────────┴────────────────────────────┘
+```
+
+Each agent communicates with the Claude CLI via bidirectional NDJSON streaming (`--input-format stream-json --output-format stream-json`). The main process parses the stream, extracts tool calls, text, and metadata, and forwards structured events to the React frontend over IPC.
+
+Worktrees are created under `<repo>/.worktrees/orchestrator/<name>-<id>`. State is persisted to `<repo>/.orchestrator/state.json`, including full conversation history and session IDs. On reopen, agents are restored with `--resume` so Claude retains its full context.
 
 ## Architecture
 
 ```
 src/
 ├── main/                 # Electron main process
-│   ├── index.ts          # Window creation, app lifecycle
-│   ├── agent-manager.ts  # Spawns claude CLI, NDJSON parsing, bidirectional I/O
-│   └── ipc-handlers.ts   # IPC bridge, state persistence, file system access
-├── preload/
-│   ├── index.ts          # contextBridge → window.orchestrator API
-│   └── types.d.ts        # TypeScript declarations for the bridge
-├── renderer/             # React app (Vite)
-│   ├── App.tsx           # Project picker + main layout
-│   ├── store/            # Zustand state management
-│   ├── hooks/            # IPC event listener hook
-│   └── components/
-│       ├── AgentStrip.tsx       # Tab bar for switching agents
-│       ├── PaneGrid.tsx         # Auto-layout grid (1-4 panes)
-│       ├── AgentPane.tsx        # Single agent: header + conversation + input
-│       ├── ConversationView.tsx # Message stream with inline tool calls
-│       ├── FileExplorer.tsx     # Lazy-loading worktree file tree
-│       └── ToolCallViewer.tsx   # Detailed tool call inspector
+│   ├── index.ts          # Window, app lifecycle
+│   ├── agent-manager.ts  # Claude CLI process management, NDJSON parsing
+│   └── ipc-handlers.ts   # IPC bridge, persistence, filesystem
+├── preload/              # Electron preload (CJS)
+│   ├── index.ts          # contextBridge → window.orchestrator
+│   └── types.d.ts        # TypeScript declarations
+├── renderer/             # React frontend (Vite)
+│   ├── App.tsx           # Project picker + layout shell
+│   ├── store/            # Zustand store (agents, panes, events)
+│   ├── hooks/            # IPC event listener
+│   └── components/       # AgentStrip, PaneGrid, AgentPane, etc.
 └── shared/
-    └── types.ts          # Types shared across all three targets
+    └── types.ts          # Shared types across all targets
 ```
-
-**Key design decisions:**
-
-- Claude CLI spawned with `--input-format stream-json --output-format stream-json` for persistent bidirectional communication
-- Each agent's worktree created on first message, not on agent creation (lazy init)
-- Agent ID swaps from local placeholder to real CLI-assigned ID after spawn
-- State persisted to `<project>/.orchestrator/state.json` with full conversation history and session IDs
-- Restored agents use `--resume <sessionId>` so Claude remembers the full conversation context
 
 ## Build
 
 ```bash
-# Type-check all targets
+# Type-check
 npx tsc -p tsconfig.main.json --noEmit
 npx tsc -p tsconfig.preload.json --noEmit
 npx tsc --noEmit
 
-# Build for production
-npx tsc -p tsconfig.main.json && npx tsc -p tsconfig.preload.json && npx vite build
+# Production build
+npx tsc -p tsconfig.main.json
+npx tsc -p tsconfig.preload.json
+npx vite build
 ```
 
 ## Tech stack
 
-- **Electron** — desktop shell
-- **React 19** — UI
-- **Zustand 5** — state management
-- **Tailwind CSS 3.4** — styling
-- **Vite 6** — renderer bundler
-- **TypeScript 5** — everything
-- **Lucide React** — icons
+| Component | Technology |
+|-----------|-----------|
+| Desktop shell | Electron 35 |
+| Frontend | React 19 |
+| State | Zustand 5 |
+| Styling | Tailwind CSS 3.4 |
+| Bundler | Vite 6 |
+| Language | TypeScript 5 |
+| Icons | Lucide React |
+
+## Contributing
+
+Contributions are welcome. Please open an issue first to discuss what you'd like to change.
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes
+4. Push to the branch
+5. Open a Pull Request
 
 ## License
 
-MIT
+[MIT](LICENSE)
