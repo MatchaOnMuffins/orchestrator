@@ -116,6 +116,7 @@ export interface AgentState {
   error?: string;
   sessionId?: string;
   lastActivity: number;
+  archived: boolean;
 }
 
 // App settings
@@ -185,6 +186,7 @@ export interface PersistedAgentState {
   filesModified: string[];
   tokensUsed: { input: number; output: number };
   costUsd: number;
+  archived?: boolean;
 }
 
 export interface PersistedState {

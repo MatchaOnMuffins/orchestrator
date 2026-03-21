@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { X, Send, Square, GitBranch, GitCommitHorizontal, FolderTree, Trash2, Hand } from "lucide-react";
+import { X, Send, Square, GitBranch, GitCommitHorizontal, FolderTree, Trash2, Hand, Archive } from "lucide-react";
 import { useAgentStore } from "../store/agent-store";
 import ConversationView from "./ConversationView";
 import FileExplorer from "./FileExplorer";
@@ -21,6 +21,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
   const interruptAgent = useAgentStore((s) => s.interruptAgent);
   const abortAgent = useAgentStore((s) => s.abortAgent);
   const deleteAgent = useAgentStore((s) => s.deleteAgent);
+  const archiveAgent = useAgentStore((s) => s.archiveAgent);
   const unfocusAgent = useAgentStore((s) => s.unfocusAgent);
   const [input, setInput] = useState("");
   const [showFiles, setShowFiles] = useState(false);
@@ -113,6 +114,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
                 title="Toggle commit panel"><GitCommitHorizontal size={13} /></button>
             </>
           )}
+          <button onClick={() => archiveAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors flex-shrink-0" title="Archive"><Archive size={13} /></button>
           {confirmingDelete ? (
             <button onMouseDown={(e) => { e.preventDefault(); setConfirmingDelete(false); deleteAgent(agentId); }} onBlur={() => setConfirmingDelete(false)} autoFocus className="px-1.5 py-0.5 rounded bg-[#4d1933] text-[#ff6699] text-xs font-medium transition-colors flex-shrink-0">Delete?</button>
           ) : (
