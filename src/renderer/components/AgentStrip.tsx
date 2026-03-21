@@ -1,28 +1,40 @@
 import { useState, useRef, useEffect } from 'react';
+import ReactDOM from 'react-dom';
 import { Archive } from 'lucide-react';
 import { useAgentStore } from '../store/agent-store';
 import type { AgentStatus } from '../../shared/types';
 
 function TabTooltip({ text, anchorRef }: { text: string; anchorRef: React.RefObject<HTMLElement | null> }) {
   const [visible, setVisible] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     const el = anchorRef.current;
     if (!el) return;
-    const show = () => { timerRef.current = setTimeout(() => setVisible(true), 400); };
+    const show = () => {
+      timerRef.current = setTimeout(() => {
+        const rect = el.getBoundingClientRect();
+        setPos({ x: rect.left, y: rect.bottom + 4 });
+        setVisible(true);
+      }, 400);
+    };
     const hide = () => { clearTimeout(timerRef.current); setVisible(false); };
     el.addEventListener('mouseenter', show);
     el.addEventListener('mouseleave', hide);
     return () => { el.removeEventListener('mouseenter', show); el.removeEventListener('mouseleave', hide); clearTimeout(timerRef.current); };
   }, [anchorRef]);
 
-  if (!visible) return null;
+  if (!visible || !pos) return null;
 
-  return (
-    <div className="absolute left-0 top-full mt-1 z-50 max-w-[400px] min-w-[200px] rounded-md border border-[#404059] bg-[#161320] shadow-xl px-3 py-2 pointer-events-none">
+  return ReactDOM.createPortal(
+    <div
+      className="fixed z-[9999] max-w-[420px] min-w-[200px] max-h-[300px] overflow-y-auto rounded-lg border border-[#404059] bg-[#1a1630] shadow-2xl px-3.5 py-2.5 pointer-events-none animate-in fade-in duration-150"
+      style={{ left: pos.x, top: pos.y }}
+    >
       <p className="text-[11px] text-[#c5bfd9] leading-relaxed whitespace-pre-wrap break-words">{text}</p>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -53,8 +65,6 @@ function AgentTab({ agent, isFocused, onFocus }: { agent: ReturnType<typeof useA
   const name = prompt
     ? prompt.slice(0, 60).replace(/\s+/g, ' ').trim() + (prompt.length > 60 ? '…' : '')
     : agent.config.name || 'New agent';
-  const showTooltip = prompt.length > 60;
-
   return (
     <div className="relative shrink-0">
       <button
@@ -73,7 +83,7 @@ function AgentTab({ agent, isFocused, onFocus }: { agent: ReturnType<typeof useA
           <StatusDot status={agent.status} />
         </span>
       </button>
-      {showTooltip && <TabTooltip text={prompt} anchorRef={btnRef} />}
+      {prompt && <TabTooltip text={prompt} anchorRef={btnRef} />}
     </div>
   );
 }
@@ -84,6 +94,7 @@ export default function AgentStrip() {
   const focusAgent = useAgentStore((s) => s.focusAgent);
   const unarchiveAgent = useAgentStore((s) => s.unarchiveAgent);
   const deleteAgent = useAgentStore((s) => s.deleteAgent);
+  const unfocusAgent = useAgentStore((s) => s.unfocusAgent);
 
   const [archiveOpen, setArchiveOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -138,7 +149,12 @@ export default function AgentStrip() {
                 return (
                   <div
                     key={agent.config.id}
-                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[#2c2640] transition-colors group"
+                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[#2c2640] transition-colors group cursor-pointer"
+                    onClick={() => {
+                      const isFocused = focusedAgentIds.includes(agent.config.id);
+                      if (isFocused) { unfocusAgent(agent.config.id); } else { focusAgent(agent.config.id); }
+                      setArchiveOpen(false);
+                    }}
                   >
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
@@ -151,7 +167,7 @@ export default function AgentStrip() {
                       {STATUS_LABEL[agent.status]}
                     </span>
                     <button
-                      onClick={() => { unarchiveAgent(agent.config.id); setArchiveOpen(false); }}
+                      onClick={(e) => { e.stopPropagation(); unarchiveAgent(agent.config.id); setArchiveOpen(false); }}
                       className="text-[10px] px-1.5 py-0.5 rounded bg-[#2c2640] text-[#8b80b3] hover:bg-[#423960] hover:text-[#c5bfd9] transition-colors opacity-0 group-hover:opacity-100 shrink-0"
                     >
                       Restore

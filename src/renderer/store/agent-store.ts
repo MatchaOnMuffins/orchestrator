@@ -351,10 +351,12 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     set((state) => {
       const agent = state.agents[agentId];
       if (!agent) return state;
-      const maxPanes = get().settings.maxPanes;
-      const focused = state.focusedAgentIds.length >= maxPanes
-        ? [...state.focusedAgentIds.slice(1), agentId]
-        : [...state.focusedAgentIds, agentId];
+      const alreadyFocused = state.focusedAgentIds.includes(agentId);
+      const focused = alreadyFocused
+        ? state.focusedAgentIds
+        : state.focusedAgentIds.length >= get().settings.maxPanes
+          ? [...state.focusedAgentIds.slice(1), agentId]
+          : [...state.focusedAgentIds, agentId];
       return {
         agents: { ...state.agents, [agentId]: { ...agent, archived: false } },
         focusedAgentIds: focused,
