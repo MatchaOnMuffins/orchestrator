@@ -161,10 +161,8 @@ export default function App() {
         </div>
       </div>
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <div className="flex-1 min-w-0 min-h-0 flex overflow-hidden">
-          <PaneGrid />
-        </div>
+      <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
+        <PaneGrid />
         {showFileActivity && <FileActivity onClose={() => setShowFileActivity(false)} />}
       </div>
 

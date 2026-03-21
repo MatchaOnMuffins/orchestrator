@@ -203,8 +203,13 @@ export function normalizeWorktreePath(filePath: string, repoRoot?: string): stri
       return filePath.slice(repoRoot.length + 1);
     }
   }
-  // Fallback: strip via pattern
-  return filePath.replace(/^.*?\/\.worktrees\/[^/]+\//, '');
+  // Fallback: strip via pattern (absolute or relative paths containing .worktrees/)
+  const stripped = filePath.replace(/^.*?\.worktrees\/[^/]+\//, '');
+  if (stripped !== filePath) return stripped;
+  // Also handle orchestrator/<slug>/ prefix (relative worktree paths)
+  const orchMatch = filePath.match(/^orchestrator\/[^/]+\/(.+)$/);
+  if (orchMatch) return orchMatch[1];
+  return filePath;
 }
 
 export interface DirEntry {
