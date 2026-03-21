@@ -114,7 +114,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
   // Uninitialized
   if (isUninitialized) {
     return (
-      <div className="h-full w-full flex flex-col bg-[#161320] text-[#f1eff5] min-h-0 min-w-0">
+      <div className="h-full w-full flex flex-col bg-[#161320] text-[#f1eff5] min-h-0 min-w-0" data-tutorial="agent-pane">
         <div className="flex-shrink-0 border-b border-[#2c2640] px-3 py-1.5">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: agent.config.color }} />
@@ -130,6 +130,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           {images.length > 0 && <ImagePreview images={images} onRemove={removeImage} />}
           <form onSubmit={handleSubmit} className="flex items-end gap-2">
             <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} onPaste={handlePaste} placeholder="What should this agent do?" autoFocus rows={1}
+              data-tutorial="agent-input"
               className="flex-1 min-w-0 bg-[#2c2640] text-[#f1eff5] text-sm rounded-md px-3 py-1.5 border border-[#404059] placeholder-[#6f609f] focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc] resize-none overflow-y-auto" />
             <button type="submit" disabled={!input.trim() && images.length === 0}
               className="flex items-center justify-center w-8 h-8 rounded-md bg-[#009999] hover:bg-[#00cccc] text-[#0f0d16] disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0">
@@ -143,7 +144,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
 
   // Initialized
   return (
-    <div className={`h-full w-full flex flex-col bg-[#161320] text-[#f1eff5] min-h-0 min-w-0 ${agent.archived ? "opacity-80" : ""}`}>
+    <div data-tutorial="agent-pane" className={`h-full w-full flex flex-col bg-[#161320] text-[#f1eff5] min-h-0 min-w-0 ${agent.archived ? "opacity-80" : ""}`}>
       <div className={`flex-shrink-0 border-b px-3 py-1.5 ${agent.archived ? "border-[#404059] border-dashed" : "border-[#2c2640]"}`}>
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: agent.config.color }} />

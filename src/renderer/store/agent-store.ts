@@ -53,8 +53,10 @@ async function persistState(state: { repoRoot: string | null; agents: Record<str
   }
 
   // Only persist agents that have been initialized (have a branch)
+  const store = useAgentStore.getState();
   const data: PersistedState = {
     repoRoot,
+    tutorialDismissed: store.tutorialDismissed || undefined,
     agents: Object.values(state.agents)
       .filter((a) => a.config.branch)
       .map((a): PersistedAgentState => ({
@@ -88,11 +90,15 @@ export type AgentUIEvent =
   | { type: 'error'; error: string }
   | { type: 'session_init'; sessionId: string };
 
+export type TutorialStep = 'welcome' | 'create-agent' | 'give-task' | 'watch-work' | 'done';
+
 export interface AgentStore {
   agents: Record<string, AgentState>;
   focusedAgentIds: string[];
   repoRoot: string | null;
   settings: AppSettings;
+  tutorialStep: TutorialStep;
+  tutorialDismissed: boolean;
 
   // Actions
   setRepoRoot: (path: string) => void;
@@ -107,6 +113,9 @@ export interface AgentStore {
   unarchiveAgent: (agentId: string) => void;
   loadSettings: () => void;
   saveSettings: (settings: AppSettings) => void;
+  startTutorial: () => void;
+  dismissTutorial: () => void;
+  advanceTutorial: (to: TutorialStep) => void;
 
   // Internal
   handleAgentEvent: (agentId: string, event: AgentUIEvent) => void;
@@ -117,6 +126,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   focusedAgentIds: [],
   repoRoot: null,
   settings: { ...DEFAULT_SETTINGS },
+  tutorialStep: 'welcome' as TutorialStep,
+  tutorialDismissed: false,
 
   setRepoRoot: async (repoPath) => {
     set({ repoRoot: repoPath });
@@ -126,6 +137,12 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     set({ settings });
 
     const saved = await window.orchestrator.loadState(repoPath);
+
+    // Load tutorial state — dismiss for existing users too
+    if (saved?.tutorialDismissed || (saved?.agents?.length ?? 0) > 0) {
+      set({ tutorialDismissed: true, tutorialStep: 'done' as TutorialStep });
+    }
+
     if (!saved?.agents?.length) return;
 
     if (!settings.autoResume) return;
@@ -232,6 +249,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         focusedAgentIds: focused,
       };
     });
+
+    // Tutorial: advance from create-agent to give-task
+    if (get().tutorialStep === 'create-agent') {
+      get().advanceTutorial('give-task');
+    }
   },
 
   sendMessage: async (agentId, message, images) => {
@@ -286,6 +308,17 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           };
         });
         persistState(get());
+
+        // Tutorial: advance from give-task to watch-work
+        if (get().tutorialStep === 'give-task') {
+          get().advanceTutorial('watch-work');
+          // Auto-dismiss after a few seconds
+          setTimeout(() => {
+            if (get().tutorialStep === 'watch-work') {
+              get().advanceTutorial('done');
+            }
+          }, 6000);
+        }
       } catch (err) {
         console.error('Failed to spawn agent:', err);
       }
@@ -382,6 +415,22 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   saveSettings: async (settings) => {
     set({ settings });
     await window.orchestrator.saveSettings(settings);
+  },
+
+  startTutorial: () => set({ tutorialStep: 'welcome', tutorialDismissed: false }),
+
+  dismissTutorial: () => {
+    set({ tutorialStep: 'done', tutorialDismissed: true });
+    persistState(get());
+  },
+
+  advanceTutorial: (to) => {
+    if (get().tutorialDismissed) return;
+    set({ tutorialStep: to });
+    if (to === 'done') {
+      set({ tutorialDismissed: true });
+      persistState(get());
+    }
   },
 
   handleAgentEvent: (agentId, event) => {

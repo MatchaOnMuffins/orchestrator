@@ -204,6 +204,7 @@ export interface PersistedAgentState {
 export interface PersistedState {
   repoRoot: string;
   agents: PersistedAgentState[];
+  tutorialDismissed?: boolean;
 }
 
 // IPC payload types
