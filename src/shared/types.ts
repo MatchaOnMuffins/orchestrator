@@ -132,6 +132,7 @@ export const IPC = {
   LOAD_STATE: "state:load",
   READ_DIR: "fs:read-dir",
   AGENT_RESTORE: "agent:restore",
+  GET_CLAUDE_VERSION: "claude:version",
 } as const;
 
 export interface DirEntry {

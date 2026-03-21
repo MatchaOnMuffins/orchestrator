@@ -10,6 +10,7 @@ export interface OrchestratorAPI {
   pickFolder: () => Promise<string | null>;
   saveState: (data: PersistedState) => Promise<void>;
   loadState: (repoRoot: string) => Promise<PersistedState | null>;
+  getClaudeVersion: () => Promise<string | null>;
   readDir: (dirPath: string) => Promise<DirEntry[]>;
   onAgentEvent: (callback: (payload: AgentEventPayload) => void) => () => void;
 }

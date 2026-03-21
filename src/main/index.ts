@@ -1,4 +1,5 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, dialog } from 'electron';
+import { execSync } from 'child_process';
 import * as path from 'path';
 import { setupIpcHandlers } from './ipc-handlers';
 import { AgentManager } from './agent-manager';
@@ -7,6 +8,37 @@ let mainWindow: BrowserWindow | null = null;
 let agentManager: AgentManager | null = null;
 
 const isDev = !app.isPackaged;
+
+// ---------------------------------------------------------------------------
+// Fix PATH for packaged app — Finder launches with minimal /usr/bin PATH
+// ---------------------------------------------------------------------------
+
+function fixPath(): void {
+  if (isDev) return; // dev mode inherits terminal PATH
+
+  const shell = process.env.SHELL || '/bin/zsh';
+  try {
+    const fullPath = execSync(`${shell} -ilc 'echo $PATH'`, {
+      encoding: 'utf-8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    }).trim();
+    if (fullPath) {
+      process.env.PATH = fullPath;
+    }
+  } catch {
+    // Fallback: add common locations manually
+    const extra = [
+      '/usr/local/bin',
+      '/opt/homebrew/bin',
+      path.join(process.env.HOME || '', '.nvm/versions/node'),
+      path.join(process.env.HOME || '', '.local/bin'),
+      path.join(process.env.HOME || '', '.npm-global/bin'),
+    ].join(':');
+    process.env.PATH = `${extra}:${process.env.PATH || ''}`;
+  }
+}
+
+fixPath();
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -46,7 +78,28 @@ function createWindow(): void {
 // App lifecycle
 // ---------------------------------------------------------------------------
 
+function checkClaude(): string | null {
+  try {
+    return execSync('claude --version', { stdio: 'pipe', encoding: 'utf-8' }).trim();
+  } catch {
+    return null;
+  }
+}
+
 app.whenReady().then(() => {
+  const claudeVersion = checkClaude();
+  if (!claudeVersion) {
+    dialog.showErrorBox(
+      'Claude Code not found',
+      'Orchestrator requires the Claude Code CLI to be installed and on your PATH.\n\n'
+      + 'Install it with:\n  npm install -g @anthropic-ai/claude-code\n\n'
+      + 'Then restart Orchestrator.',
+    );
+    app.quit();
+    return;
+  }
+
+  console.log(`Orchestrator starting — Claude Code ${claudeVersion}`);
   createWindow();
 
   // macOS: re-create window when dock icon clicked and no windows exist

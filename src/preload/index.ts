@@ -29,6 +29,9 @@ contextBridge.exposeInMainWorld('orchestrator', {
   loadState: (repoRoot: string): Promise<PersistedState | null> =>
     ipcRenderer.invoke('state:load', repoRoot),
 
+  getClaudeVersion: (): Promise<string | null> =>
+    ipcRenderer.invoke('claude:version'),
+
   readDir: (dirPath: string): Promise<DirEntry[]> =>
     ipcRenderer.invoke('fs:read-dir', dirPath),
 

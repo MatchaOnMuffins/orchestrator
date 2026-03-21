@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { FolderOpen, Plus } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { FolderOpen, Plus, CheckCircle } from 'lucide-react';
 import { useAgentStore } from './store/agent-store';
 import { useAgentEvents } from './hooks/use-agent-events';
 import AgentStrip from './components/AgentStrip';
@@ -9,6 +9,11 @@ function ProjectPicker() {
   const setRepoRoot = useAgentStore((s) => s.setRepoRoot);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [claudeVersion, setClaudeVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.orchestrator.getClaudeVersion().then(setClaudeVersion);
+  }, []);
 
   const handlePick = async () => {
     setError(null);
@@ -41,7 +46,13 @@ function ProjectPicker() {
           {checking ? 'Checking...' : 'Open Git Repository'}
         </button>
         {error && <p className="text-xs text-[#cc6699] mt-3">{error}</p>}
-        <p className="text-[11px] text-[#6f609f] mt-6">Each agent gets its own worktree branch</p>
+
+        {claudeVersion && (
+          <p className="flex items-center justify-center gap-1.5 text-[11px] text-[#6f609f] mt-6">
+            <CheckCircle size={12} className="text-[#009999]" />
+            Claude Code {claudeVersion}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -94,6 +94,14 @@ export function setupIpcHandlers(mainWindow: BrowserWindow): AgentManager {
       }));
   });
 
+  ipcMain.handle(IPC.GET_CLAUDE_VERSION, (): string | null => {
+    try {
+      return require('child_process').execSync('claude --version', { stdio: 'pipe', encoding: 'utf-8' }).trim();
+    } catch {
+      return null;
+    }
+  });
+
   ipcMain.handle(IPC.AGENTS_LIST, (): string[] => {
     if (!agentManager) return [];
     return Array.from(agentManager.getAgents().keys());
