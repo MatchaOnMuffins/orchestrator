@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry } from '../shared/types';
 
-contextBridge.exposeInMainWorld('embedder', {
+contextBridge.exposeInMainWorld('orchestrator', {
   spawnAgent: (payload: SpawnAgentPayload): Promise<string> =>
     ipcRenderer.invoke('agent:spawn', payload),
 

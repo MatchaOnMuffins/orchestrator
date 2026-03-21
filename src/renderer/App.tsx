@@ -12,11 +12,11 @@ function ProjectPicker() {
 
   const handlePick = async () => {
     setError(null);
-    const folder = await window.embedder.pickFolder();
+    const folder = await window.orchestrator.pickFolder();
     if (!folder) return;
     setChecking(true);
     try {
-      const root = await window.embedder.getRepoRoot(folder);
+      const root = await window.orchestrator.getRepoRoot(folder);
       setRepoRoot(root);
     } catch {
       setError('Selected folder is not a git repository');
@@ -27,7 +27,7 @@ function ProjectPicker() {
   return (
     <div className="h-screen bg-[#0f0d16] flex items-center justify-center" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
       <div className="w-full max-w-sm mx-4 text-center" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        <h1 className="text-2xl font-bold text-[#f1eff5] mb-1">Embedder</h1>
+        <h1 className="text-2xl font-bold text-[#f1eff5] mb-1">Orchestrator</h1>
         <p className="text-sm text-[#8b80b3] mb-8">Multi-agent Claude Code orchestrator</p>
 
         <button

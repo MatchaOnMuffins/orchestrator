@@ -6,7 +6,7 @@ export function useAgentEvents(): void {
   const handleAgentEvent = useAgentStore((s) => s.handleAgentEvent);
 
   useEffect(() => {
-    const cleanup = window.embedder.onAgentEvent((payload) => {
+    const cleanup = window.orchestrator.onAgentEvent((payload) => {
       handleAgentEvent(payload.agentId, payload.event as unknown as AgentUIEvent);
     });
     return cleanup;

@@ -120,7 +120,7 @@ export class AgentManager {
   spawnAgent(payload: { name: string; prompt: string; color: string; repoRoot: string }): string {
     const id = randomUUID();
     const slugName = payload.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    const branchName = `embedder/${slugName}-${id.slice(0, 8)}`;
+    const branchName = `orchestrator/${slugName}-${id.slice(0, 8)}`;
 
     let worktreePath: string;
     try {

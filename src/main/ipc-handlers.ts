@@ -6,7 +6,7 @@ import { AgentManager, AgentUIEvent } from './agent-manager';
 
 let agentManager: AgentManager | null = null;
 
-const STATE_DIR = '.embedder';
+const STATE_DIR = '.orchestrator';
 const STATE_FILE = 'state.json';
 
 function statePath(repoRoot: string): string {

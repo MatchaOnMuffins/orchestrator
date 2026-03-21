@@ -38,7 +38,7 @@ function TreeNode({ entry, depth, modifiedFiles }: { entry: DirEntry; depth: num
   const toggle = useCallback(async () => {
     if (!entry.isDirectory) return;
     if (expanded) { setExpanded(false); return; }
-    if (children === null) { try { setChildren(await window.embedder.readDir(entry.path)); } catch { setChildren([]); } }
+    if (children === null) { try { setChildren(await window.orchestrator.readDir(entry.path)); } catch { setChildren([]); } }
     setExpanded(true);
   }, [entry, expanded, children]);
 
@@ -73,7 +73,7 @@ function TreeNode({ entry, depth, modifiedFiles }: { entry: DirEntry; depth: num
 export default function FileExplorer({ repoRoot }: { repoRoot: string }) {
   const [entries, setEntries] = useState<DirEntry[] | null>(null);
   const modifiedFiles = useModifiedFiles();
-  useEffect(() => { window.embedder.readDir(repoRoot).then(setEntries).catch(() => setEntries([])); }, [repoRoot]);
+  useEffect(() => { window.orchestrator.readDir(repoRoot).then(setEntries).catch(() => setEntries([])); }, [repoRoot]);
   if (entries === null) return <div className="p-3 text-[11px] text-[#404059]">Loading...</div>;
   return (
     <div className="h-full overflow-y-auto py-1 scrollbar-thin">

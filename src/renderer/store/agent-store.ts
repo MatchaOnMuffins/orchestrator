@@ -48,7 +48,7 @@ function persistState(state: { repoRoot: string | null; agents: Record<string, A
         costUsd: a.costUsd,
       })),
   };
-  window.embedder.saveState(data).catch(() => {});
+  window.orchestrator.saveState(data).catch(() => {});
 }
 
 // UI event types dispatched from the main process via IPC
@@ -89,14 +89,14 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   setRepoRoot: async (repoPath) => {
     set({ repoRoot: repoPath });
 
-    const saved = await window.embedder.loadState(repoPath);
+    const saved = await window.orchestrator.loadState(repoPath);
     if (!saved?.agents?.length) return;
 
     const restoredAgents: Record<string, AgentState> = {};
     const focusedIds: string[] = [];
 
     for (const savedAgent of saved.agents) {
-      const agentId = await window.embedder.restoreAgent({
+      const agentId = await window.orchestrator.restoreAgent({
         name: savedAgent.name,
         prompt: savedAgent.prompt,
         color: savedAgent.color,
@@ -188,10 +188,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     if (!agent.config.branch) {
       const name = autoName(message);
       try {
-        const realAgentId = await window.embedder.spawnAgent({ name, prompt: message, color: agent.config.color, repoRoot });
+        const realAgentId = await window.orchestrator.spawnAgent({ name, prompt: message, color: agent.config.color, repoRoot });
 
         const slugName = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-        const branch = `embedder/${slugName}-${realAgentId.slice(0, 8)}`;
+        const branch = `orchestrator/${slugName}-${realAgentId.slice(0, 8)}`;
 
         // Replace the local placeholder with the real agent
         set((state) => {
@@ -227,11 +227,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }
 
     // Agent already initialized — just send the message
-    window.embedder.sendMessage(agentId, message);
+    window.orchestrator.sendMessage(agentId, message);
   },
 
   abortAgent: (agentId) => {
-    window.embedder.abortAgent(agentId);
+    window.orchestrator.abortAgent(agentId);
   },
 
   deleteAgent: (agentId) => {
@@ -239,8 +239,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
     // Kill process + remove worktree if it exists
     if (agent?.config.branch) {
-      window.embedder.abortAgent(agentId).catch(() => {});
-      window.embedder.removeWorktree(agentId).catch(() => {});
+      window.orchestrator.abortAgent(agentId).catch(() => {});
+      window.orchestrator.removeWorktree(agentId).catch(() => {});
     }
 
     set((state) => {

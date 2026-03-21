@@ -1,6 +1,6 @@
 import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry } from '../shared/types';
 
-export interface EmbedderAPI {
+export interface OrchestratorAPI {
   spawnAgent: (payload: SpawnAgentPayload) => Promise<string>;
   restoreAgent: (payload: { name: string; prompt: string; color: string; branch: string; sessionId: string | null; repoRoot: string }) => Promise<string | null>;
   sendMessage: (agentId: string, message: string) => Promise<void>;
@@ -16,6 +16,6 @@ export interface EmbedderAPI {
 
 declare global {
   interface Window {
-    embedder: EmbedderAPI;
+    orchestrator: OrchestratorAPI;
   }
 }

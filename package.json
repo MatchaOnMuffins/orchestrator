@@ -1,5 +1,5 @@
 {
-  "name": "embedder",
+  "name": "orchestrator",
   "version": "0.1.0",
   "description": "Multi-agent Claude Code orchestrator with deep observability",
   "main": "dist/main/main/index.js",
