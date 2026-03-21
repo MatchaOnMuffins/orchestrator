@@ -204,6 +204,13 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         const slugName = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
         const branch = `orchestrator/${slugName}-${realAgentId.slice(0, 8)}`;
 
+        // Add the first user message to the conversation
+        const firstMessage: ConversationMessage = {
+          id: `user-${Date.now()}`,
+          role: 'user',
+          content: message,
+        };
+
         // Replace the local placeholder with the real agent
         set((state) => {
           const { [agentId]: _removed, ...rest } = state.agents;
@@ -217,6 +224,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
               branch,
             },
             status: 'thinking',
+            conversation: [firstMessage],
             lastActivity: Date.now(),
           };
 
