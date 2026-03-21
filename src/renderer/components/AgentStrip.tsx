@@ -1,3 +1,5 @@
+import { useState, useRef, useEffect } from 'react';
+import { Archive } from 'lucide-react';
 import { useAgentStore } from '../store/agent-store';
 import type { AgentStatus } from '../../shared/types';
 
@@ -16,12 +18,38 @@ function StatusDot({ status }: { status: AgentStatus }) {
   return <span className="inline-flex h-1.5 w-1.5 rounded-full bg-current" />;
 }
 
+const STATUS_LABEL: Record<AgentStatus, string> = {
+  idle: 'Idle', thinking: 'Thinking...', streaming: 'Streaming...',
+  tool_running: 'Running tool...', completed: 'Completed', error: 'Error', aborted: 'Aborted',
+};
+
 export default function AgentStrip() {
   const agents = useAgentStore((s) => s.agents);
   const focusedAgentIds = useAgentStore((s) => s.focusedAgentIds);
   const focusAgent = useAgentStore((s) => s.focusAgent);
+  const unarchiveAgent = useAgentStore((s) => s.unarchiveAgent);
+  const deleteAgent = useAgentStore((s) => s.deleteAgent);
+
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
   const agentList = Object.values(agents);
+  const activeAgents = agentList.filter((a) => !a.archived);
+  const archivedAgents = agentList.filter((a) => a.archived);
   const focusedSet = new Set(focusedAgentIds);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    if (!archiveOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setArchiveOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [archiveOpen]);
+
   if (agentList.length === 0) return null;
 
   return (
@@ -29,7 +57,60 @@ export default function AgentStrip() {
       className="flex items-end gap-0.5 overflow-x-auto shrink-0"
       style={{ scrollbarWidth: 'none', WebkitAppRegion: 'no-drag' } as React.CSSProperties}
     >
-      {agentList.map((agent) => {
+      {/* Archive dropdown — left side */}
+      {archivedAgents.length > 0 && (
+        <div className="relative shrink-0" ref={dropdownRef}>
+          <button
+            onClick={() => setArchiveOpen((v) => !v)}
+            className={[
+              'flex items-center gap-1 px-2 py-1 text-[11px] rounded-t-md transition-colors border-x border-t',
+              archiveOpen
+                ? 'bg-[#161320] text-[#c5bfd9] border-[#404059] translate-y-[1px]'
+                : 'bg-transparent text-[#6f609f] border-transparent hover:text-[#8b80b3] hover:bg-[#161320]/50',
+            ].join(' ')}
+          >
+            <Archive size={11} />
+            <span>{archivedAgents.length}</span>
+          </button>
+
+          {archiveOpen && (
+            <div className="absolute top-full left-0 mt-[1px] z-50 w-56 rounded-md border border-[#404059] bg-[#161320] shadow-xl overflow-hidden">
+              <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#404059] border-b border-[#2c2640]">
+                Archived
+              </div>
+              {archivedAgents.map((agent) => {
+                const isActive = agent.status === 'thinking' || agent.status === 'tool_running' || agent.status === 'streaming';
+                return (
+                  <div
+                    key={agent.config.id}
+                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[#2c2640] transition-colors group"
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: agent.config.color }}
+                    />
+                    <span className="text-[11px] text-[#c5bfd9] truncate flex-1">
+                      {agent.config.name || 'New agent'}
+                    </span>
+                    <span className={`text-[10px] shrink-0 ${isActive ? 'text-[#00ffff]' : 'text-[#6f609f]'}`}>
+                      {STATUS_LABEL[agent.status]}
+                    </span>
+                    <button
+                      onClick={() => { unarchiveAgent(agent.config.id); setArchiveOpen(false); }}
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-[#2c2640] text-[#8b80b3] hover:bg-[#423960] hover:text-[#c5bfd9] transition-colors opacity-0 group-hover:opacity-100 shrink-0"
+                    >
+                      Restore
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Active agent tabs */}
+      {activeAgents.map((agent) => {
         const isFocused = focusedSet.has(agent.config.id);
         const isActive = agent.status === 'thinking' || agent.status === 'tool_running' || agent.status === 'streaming';
         const name = agent.config.name || 'New agent';

@@ -45,6 +45,7 @@ function persistState(state: { repoRoot: string | null; agents: Record<string, A
         filesModified: a.filesModified,
         tokensUsed: a.tokensUsed,
         costUsd: a.costUsd,
+        archived: a.archived || undefined,
       })),
   };
   window.orchestrator.saveState(data).catch(() => {});
@@ -77,6 +78,8 @@ export interface AgentStore {
   deleteAgent: (agentId: string) => void;                      // remove worktree + state
   focusAgent: (agentId: string) => void;
   unfocusAgent: (agentId: string) => void;
+  archiveAgent: (agentId: string) => void;
+  unarchiveAgent: (agentId: string) => void;
   loadSettings: () => void;
   saveSettings: (settings: AppSettings) => void;
 
@@ -135,9 +138,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         costUsd: savedAgent.costUsd ?? 0,
         sessionId: savedAgent.sessionId ?? undefined,
         lastActivity: Date.now(),
+        archived: savedAgent.archived ?? false,
       };
 
-      if (focusedIds.length < get().settings.maxPanes) {
+      if (!savedAgent.archived && focusedIds.length < get().settings.maxPanes) {
         focusedIds.push(agentId);
       }
 
@@ -174,6 +178,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       tokensUsed: { input: 0, output: 0 },
       costUsd: 0,
       lastActivity: Date.now(),
+      archived: false,
     };
 
     set((state) => {
@@ -287,6 +292,34 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     set((state) => ({
       focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
     }));
+  },
+
+  archiveAgent: (agentId) => {
+    set((state) => {
+      const agent = state.agents[agentId];
+      if (!agent) return state;
+      return {
+        agents: { ...state.agents, [agentId]: { ...agent, archived: true } },
+        focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
+      };
+    });
+    persistState(get());
+  },
+
+  unarchiveAgent: (agentId) => {
+    set((state) => {
+      const agent = state.agents[agentId];
+      if (!agent) return state;
+      const maxPanes = get().settings.maxPanes;
+      const focused = state.focusedAgentIds.length >= maxPanes
+        ? [...state.focusedAgentIds.slice(1), agentId]
+        : [...state.focusedAgentIds, agentId];
+      return {
+        agents: { ...state.agents, [agentId]: { ...agent, archived: false } },
+        focusedAgentIds: focused,
+      };
+    });
+    persistState(get());
   },
 
   loadSettings: async () => {
