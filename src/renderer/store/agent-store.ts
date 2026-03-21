@@ -90,7 +90,7 @@ export type AgentUIEvent =
   | { type: 'error'; error: string }
   | { type: 'session_init'; sessionId: string };
 
-export type TutorialStep = 'welcome' | 'create-agent' | 'give-task' | 'watch-work' | 'done';
+export type TutorialStep = 'welcome' | 'create-agent' | 'give-task' | 'waiting-for-turn' | 'watch-work' | 'done';
 
 export interface AgentStore {
   agents: Record<string, AgentState>;
@@ -309,9 +309,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         });
         persistState(get());
 
-        // Tutorial: advance from give-task to watch-work (archive + PR tooltips)
+        // Tutorial: advance from give-task — watch-work will trigger when agent completes first turn
         if (get().tutorialStep === 'give-task') {
-          get().advanceTutorial('watch-work');
+          set({ tutorialStep: 'waiting-for-turn' as TutorialStep });
         }
       } catch (err) {
         console.error('Failed to spawn agent:', err);
@@ -439,6 +439,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     });
     if (event.type === 'message' || event.type === 'completed' || event.type === 'status_change') {
       persistState(get());
+    }
+
+    // Tutorial: show archive/PR tooltips after first turn completes
+    if (event.type === 'completed' && get().tutorialStep === 'waiting-for-turn') {
+      get().advanceTutorial('watch-work');
     }
   },
 }));

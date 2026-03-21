@@ -225,7 +225,7 @@ export default function TutorialOverlay() {
   const dismissed = useAgentStore((s) => s.tutorialDismissed);
   const dismissTutorial = useAgentStore((s) => s.dismissTutorial);
 
-  if (dismissed || step === 'welcome' || step === 'done') return null;
+  if (dismissed || step === 'welcome' || step === 'waiting-for-turn' || step === 'done') return null;
 
   const singleConfig = SINGLE_STEP_CONFIG[step];
   const multiConfigs = MULTI_TOOLTIP_STEPS[step];
