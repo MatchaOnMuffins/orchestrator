@@ -1,4 +1,4 @@
-import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry } from '../shared/types';
+import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry, AppSettings } from '../shared/types';
 
 export interface OrchestratorAPI {
   spawnAgent: (payload: SpawnAgentPayload) => Promise<string>;
@@ -13,6 +13,8 @@ export interface OrchestratorAPI {
   loadState: (repoRoot: string) => Promise<PersistedState | null>;
   getClaudeVersion: () => Promise<string | null>;
   readDir: (dirPath: string) => Promise<DirEntry[]>;
+  loadSettings: () => Promise<AppSettings>;
+  saveSettings: (settings: AppSettings) => Promise<void>;
   onAgentEvent: (callback: (payload: AgentEventPayload) => void) => () => void;
 }
 

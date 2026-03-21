@@ -6,10 +6,9 @@ import type {
   ToolCall,
   PersistedState,
   PersistedAgentState,
+  AppSettings,
 } from '../../shared/types';
-import { AGENT_COLORS } from '../../shared/types';
-
-const MAX_PANES = 4;
+import { AGENT_COLORS, DEFAULT_SETTINGS } from '../../shared/types';
 let colorIndex = 0;
 
 function autoName(prompt: string): string {
@@ -67,6 +66,7 @@ export interface AgentStore {
   agents: Record<string, AgentState>;
   focusedAgentIds: string[];
   repoRoot: string | null;
+  settings: AppSettings;
 
   // Actions
   setRepoRoot: (path: string) => void;
@@ -77,6 +77,8 @@ export interface AgentStore {
   deleteAgent: (agentId: string) => void;                      // remove worktree + state
   focusAgent: (agentId: string) => void;
   unfocusAgent: (agentId: string) => void;
+  loadSettings: () => void;
+  saveSettings: (settings: AppSettings) => void;
 
   // Internal
   handleAgentEvent: (agentId: string, event: AgentUIEvent) => void;
@@ -86,12 +88,19 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   agents: {},
   focusedAgentIds: [],
   repoRoot: null,
+  settings: { ...DEFAULT_SETTINGS },
 
   setRepoRoot: async (repoPath) => {
     set({ repoRoot: repoPath });
 
+    // Ensure settings are loaded before checking autoResume
+    const settings = await window.orchestrator.loadSettings();
+    set({ settings });
+
     const saved = await window.orchestrator.loadState(repoPath);
     if (!saved?.agents?.length) return;
+
+    if (!settings.autoResume) return;
 
     const restoredAgents: Record<string, AgentState> = {};
     const focusedIds: string[] = [];
@@ -128,7 +137,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         lastActivity: Date.now(),
       };
 
-      if (focusedIds.length < MAX_PANES) {
+      if (focusedIds.length < get().settings.maxPanes) {
         focusedIds.push(agentId);
       }
 
@@ -138,7 +147,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     if (Object.keys(restoredAgents).length > 0) {
       set((state) => ({
         agents: { ...state.agents, ...restoredAgents },
-        focusedAgentIds: [...state.focusedAgentIds, ...focusedIds].slice(0, MAX_PANES),
+        focusedAgentIds: [...state.focusedAgentIds, ...focusedIds].slice(0, get().settings.maxPanes),
       }));
     }
   },
@@ -168,7 +177,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     };
 
     set((state) => {
-      const focused = state.focusedAgentIds.length >= MAX_PANES
+      const maxPanes = get().settings.maxPanes;
+      const focused = state.focusedAgentIds.length >= maxPanes
         ? [...state.focusedAgentIds.slice(1), localId]
         : [...state.focusedAgentIds, localId];
 
@@ -265,7 +275,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
         };
       }
-      const focused = state.focusedAgentIds.length >= MAX_PANES
+      const maxPanes = get().settings.maxPanes;
+      const focused = state.focusedAgentIds.length >= maxPanes
         ? [...state.focusedAgentIds.slice(1), agentId]
         : [...state.focusedAgentIds, agentId];
       return { focusedAgentIds: focused };
@@ -276,6 +287,16 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     set((state) => ({
       focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
     }));
+  },
+
+  loadSettings: async () => {
+    const settings = await window.orchestrator.loadSettings();
+    set({ settings });
+  },
+
+  saveSettings: async (settings) => {
+    set({ settings });
+    await window.orchestrator.saveSettings(settings);
   },
 
   handleAgentEvent: (agentId, event) => {

@@ -1,13 +1,35 @@
-import { ipcMain, BrowserWindow, dialog } from 'electron';
+import { ipcMain, BrowserWindow, dialog, app } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
-import { IPC, SpawnAgentPayload, PersistedState, DirEntry } from '../shared/types';
+import { IPC, SpawnAgentPayload, PersistedState, DirEntry, AppSettings, DEFAULT_SETTINGS } from '../shared/types';
 import { AgentManager, AgentUIEvent } from './agent-manager';
 
 let agentManager: AgentManager | null = null;
 
 const STATE_DIR = '.orchestrator';
 const STATE_FILE = 'state.json';
+
+function globalSettingsPath(): string {
+  const dir = path.join(app.getPath('home'), '.orchestrator');
+  return path.join(dir, 'settings.json');
+}
+
+function loadGlobalSettings(): AppSettings {
+  const fp = globalSettingsPath();
+  if (!fs.existsSync(fp)) return { ...DEFAULT_SETTINGS };
+  try {
+    const raw = JSON.parse(fs.readFileSync(fp, 'utf-8'));
+    return { ...DEFAULT_SETTINGS, ...raw };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveGlobalSettings(settings: AppSettings): void {
+  const dir = path.dirname(globalSettingsPath());
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(globalSettingsPath(), JSON.stringify(settings, null, 2), 'utf-8');
+}
 
 function statePath(repoRoot: string): string {
   return path.join(repoRoot, STATE_DIR, STATE_FILE);
@@ -114,6 +136,20 @@ export function setupIpcHandlers(getWindow: () => BrowserWindow | null): AgentMa
     if (!agentManager) return [];
     return Array.from(agentManager.getAgents().keys());
   });
+
+  ipcMain.handle(IPC.SETTINGS_LOAD, (): AppSettings => {
+    return loadGlobalSettings();
+  });
+
+  ipcMain.handle(IPC.SETTINGS_SAVE, (_event, settings: AppSettings): void => {
+    saveGlobalSettings(settings);
+    if (agentManager) {
+      agentManager.updateSettings(settings);
+    }
+  });
+
+  // Load initial settings into agent manager
+  agentManager.updateSettings(loadGlobalSettings());
 
   return agentManager;
 }

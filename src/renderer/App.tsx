@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderOpen, Plus, CheckCircle } from 'lucide-react';
+import { FolderOpen, Plus, CheckCircle, Settings } from 'lucide-react';
 import { useAgentStore } from './store/agent-store';
 import { useAgentEvents } from './hooks/use-agent-events';
 import AgentStrip from './components/AgentStrip';
 import PaneGrid from './components/PaneGrid';
+import SettingsModal from './components/SettingsModal';
 
 function ProjectPicker() {
   const setRepoRoot = useAgentStore((s) => s.setRepoRoot);
@@ -63,6 +64,10 @@ export default function App() {
   const repoRoot = useAgentStore((s) => s.repoRoot);
   const agents = useAgentStore((s) => s.agents);
   const createAgent = useAgentStore((s) => s.createAgent);
+  const loadSettings = useAgentStore((s) => s.loadSettings);
+  const [showSettings, setShowSettings] = useState(false);
+
+  useEffect(() => { loadSettings(); }, [loadSettings]);
 
   const totalCost = useMemo(
     () => Object.values(agents).reduce((sum, a) => sum + a.costUsd, 0),
@@ -95,6 +100,13 @@ export default function App() {
             <span className="text-[11px] text-[#6f609f]">${totalCost.toFixed(2)}</span>
           )}
           <button
+            onClick={() => setShowSettings(true)}
+            className="p-1 rounded hover:bg-[#2c2640] transition-colors"
+            title="Settings"
+          >
+            <Settings size={13} style={{ color: '#8b80b3' }} />
+          </button>
+          <button
             onClick={createAgent}
             className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded
                        bg-[#009999] hover:bg-[#00cccc] text-[#0f0d16] transition-colors"
@@ -106,6 +118,8 @@ export default function App() {
       </div>
 
       <PaneGrid />
+
+      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
     </div>
   );
 }
