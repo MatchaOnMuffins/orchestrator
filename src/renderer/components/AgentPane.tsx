@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { X, Send, Square, GitBranch, GitCommitHorizontal, FolderTree, Trash2, Hand, Archive } from "lucide-react";
+import { X, Send, Square, GitBranch, GitCommitHorizontal, GitPullRequest, FolderTree, Trash2, Hand, Archive } from "lucide-react";
 import { useAgentStore } from "../store/agent-store";
 import ConversationView from "./ConversationView";
 import FileExplorer from "./FileExplorer";
@@ -167,6 +167,12 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown}
             placeholder={isDisabled ? `Agent is ${agent.status}` : "Send a message..."} disabled={isDisabled} rows={1}
             className="flex-1 min-w-0 bg-[#2c2640] text-[#f1eff5] text-sm rounded-md px-3 py-1.5 border border-[#404059] placeholder-[#6f609f] focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc] disabled:opacity-40 disabled:cursor-not-allowed resize-none overflow-y-auto" />
+          <button type="button" disabled={isDisabled}
+            onClick={() => { const msg = "Commit your current work, push to origin, and create a PR."; setInput(msg); setTimeout(() => textareaRef.current?.focus(), 0); }}
+            className="flex items-center justify-center w-8 h-8 rounded-md bg-[#2c2640] hover:bg-[#404059] text-[#00cccc] disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0"
+            title="Insert commit & PR message">
+            <GitPullRequest size={14} />
+          </button>
           <button type="submit" disabled={isDisabled || !input.trim()}
             className="flex items-center justify-center w-8 h-8 rounded-md bg-[#009999] hover:bg-[#00cccc] text-[#0f0d16] disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0">
             <Send size={14} />
