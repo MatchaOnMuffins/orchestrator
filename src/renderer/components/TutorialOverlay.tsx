@@ -128,12 +128,12 @@ function Tooltip({ config, targetRect }: { config: TooltipConfig; targetRect: DO
   );
 }
 
-function SpotlightOverlay({ rects, onClick }: { rects: DOMRect[]; onClick: () => void }) {
+function SpotlightOverlay({ rects }: { rects: DOMRect[] }) {
   const padding = 6;
   const radius = 8;
 
   return (
-    <svg className="fixed inset-0 z-[10000] w-full h-full pointer-events-auto cursor-default" onClick={onClick}>
+    <svg className="fixed inset-0 z-[10000] w-full h-full pointer-events-none">
       <defs>
         <mask id="tutorial-spotlight">
           <rect width="100%" height="100%" fill="white" />
@@ -196,7 +196,7 @@ function SingleTooltipStep({ config, onDismiss }: { config: TooltipConfig; onDis
 
   return ReactDOM.createPortal(
     <>
-      <SpotlightOverlay rects={[targetRect]} onClick={onDismiss} />
+      <SpotlightOverlay rects={[targetRect]} />
       <Tooltip config={config} targetRect={targetRect} />
     </>,
     document.body,
@@ -211,7 +211,7 @@ function MultiTooltipStep({ configs, onDismiss }: { configs: TooltipConfig[]; on
 
   return ReactDOM.createPortal(
     <>
-      <SpotlightOverlay rects={validPairs.map((p) => p.rect)} onClick={onDismiss} />
+      <SpotlightOverlay rects={validPairs.map((p) => p.rect)} />
       {validPairs.map((p, i) => (
         <Tooltip key={i} config={p.config} targetRect={p.rect} />
       ))}
