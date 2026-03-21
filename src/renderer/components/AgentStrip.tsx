@@ -3,6 +3,29 @@ import { Archive } from 'lucide-react';
 import { useAgentStore } from '../store/agent-store';
 import type { AgentStatus } from '../../shared/types';
 
+function TabTooltip({ text, anchorRef }: { text: string; anchorRef: React.RefObject<HTMLElement | null> }) {
+  const [visible, setVisible] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    const el = anchorRef.current;
+    if (!el) return;
+    const show = () => { timerRef.current = setTimeout(() => setVisible(true), 400); };
+    const hide = () => { clearTimeout(timerRef.current); setVisible(false); };
+    el.addEventListener('mouseenter', show);
+    el.addEventListener('mouseleave', hide);
+    return () => { el.removeEventListener('mouseenter', show); el.removeEventListener('mouseleave', hide); clearTimeout(timerRef.current); };
+  }, [anchorRef]);
+
+  if (!visible) return null;
+
+  return (
+    <div className="absolute left-0 top-full mt-1 z-50 max-w-[400px] min-w-[200px] rounded-md border border-[#404059] bg-[#161320] shadow-xl px-3 py-2 pointer-events-none">
+      <p className="text-[11px] text-[#c5bfd9] leading-relaxed whitespace-pre-wrap break-words">{text}</p>
+    </div>
+  );
+}
+
 function StatusDot({ status }: { status: AgentStatus }) {
   const isActive = status === 'thinking' || status === 'tool_running' || status === 'streaming';
   if (isActive) {
@@ -22,6 +45,38 @@ const STATUS_LABEL: Record<AgentStatus, string> = {
   idle: 'Idle', thinking: 'Thinking...', streaming: 'Streaming...',
   tool_running: 'Running tool...', completed: 'Completed', error: 'Error', aborted: 'Aborted',
 };
+
+function AgentTab({ agent, isFocused, onFocus }: { agent: ReturnType<typeof useAgentStore.getState>['agents'][string]; isFocused: boolean; onFocus: (id: string) => void }) {
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const isActive = agent.status === 'thinking' || agent.status === 'tool_running' || agent.status === 'streaming';
+  const prompt = agent.config.prompt || '';
+  const name = prompt
+    ? prompt.slice(0, 60).replace(/\s+/g, ' ').trim() + (prompt.length > 60 ? '…' : '')
+    : agent.config.name || 'New agent';
+  const showTooltip = prompt.length > 60;
+
+  return (
+    <div className="relative shrink-0">
+      <button
+        ref={btnRef}
+        onClick={() => onFocus(agent.config.id)}
+        className={[
+          'flex items-center gap-1.5 px-3 py-1 text-[11px] rounded-t-md transition-colors shrink-0 border-x border-t',
+          isFocused
+            ? 'bg-[#161320] text-[#f1eff5] border-[#404059] translate-y-[1px]'
+            : 'bg-transparent text-[#8b80b3] border-transparent hover:text-[#c5bfd9] hover:bg-[#161320]/50',
+        ].join(' ')}
+      >
+        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: agent.config.color }} />
+        <span className="max-w-[240px] truncate">{name}</span>
+        <span className={isActive ? 'text-[#00ffff]' : 'text-[#404059]'}>
+          <StatusDot status={agent.status} />
+        </span>
+      </button>
+      {showTooltip && <TabTooltip text={prompt} anchorRef={btnRef} />}
+    </div>
+  );
+}
 
 export default function AgentStrip() {
   const agents = useAgentStore((s) => s.agents);
@@ -110,31 +165,14 @@ export default function AgentStrip() {
       )}
 
       {/* Active agent tabs */}
-      {activeAgents.map((agent) => {
-        const isFocused = focusedSet.has(agent.config.id);
-        const isActive = agent.status === 'thinking' || agent.status === 'tool_running' || agent.status === 'streaming';
-        const name = agent.config.prompt
-          ? agent.config.prompt.slice(0, 60).replace(/\s+/g, ' ').trim() + (agent.config.prompt.length > 60 ? '…' : '')
-          : agent.config.name || 'New agent';
-        return (
-          <button
-            key={agent.config.id}
-            onClick={() => focusAgent(agent.config.id)}
-            className={[
-              'flex items-center gap-1.5 px-3 py-1 text-[11px] rounded-t-md transition-colors shrink-0 border-x border-t',
-              isFocused
-                ? 'bg-[#161320] text-[#f1eff5] border-[#404059] translate-y-[1px]'
-                : 'bg-transparent text-[#8b80b3] border-transparent hover:text-[#c5bfd9] hover:bg-[#161320]/50',
-            ].join(' ')}
-          >
-            <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: agent.config.color }} />
-            <span className="max-w-[240px] truncate">{name}</span>
-            <span className={isActive ? 'text-[#00ffff]' : 'text-[#404059]'}>
-              <StatusDot status={agent.status} />
-            </span>
-          </button>
-        );
-      })}
+      {activeAgents.map((agent) => (
+        <AgentTab
+          key={agent.config.id}
+          agent={agent}
+          isFocused={focusedSet.has(agent.config.id)}
+          onFocus={focusAgent}
+        />
+      ))}
     </div>
   );
 }
