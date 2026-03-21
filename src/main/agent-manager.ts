@@ -288,6 +288,7 @@ export class AgentManager {
       '--output-format', 'stream-json',
       '--input-format', 'stream-json',
       '--verbose',
+      '--model', 'sonnet',
       '--dangerously-skip-permissions',
     );
 
