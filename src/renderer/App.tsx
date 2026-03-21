@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderOpen, Plus, CheckCircle, Settings } from 'lucide-react';
+import { FolderOpen, Plus, CheckCircle, Settings, LayoutGrid } from 'lucide-react';
 import { useAgentStore } from './store/agent-store';
 import { useAgentEvents } from './hooks/use-agent-events';
 import AgentStrip from './components/AgentStrip';
@@ -65,6 +65,9 @@ export default function App() {
   const repoRoot = useAgentStore((s) => s.repoRoot);
   const agents = useAgentStore((s) => s.agents);
   const createAgent = useAgentStore((s) => s.createAgent);
+  const cycleLayout = useAgentStore((s) => s.cycleLayout);
+  const currentPreset = useAgentStore((s) => s.currentPreset);
+  const focusedCount = useAgentStore((s) => s.focusedAgentIds.length);
   const loadSettings = useAgentStore((s) => s.loadSettings);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -99,6 +102,15 @@ export default function App() {
         >
           {totalCost > 0 && (
             <span className="text-[11px] text-[#6f609f]">${totalCost.toFixed(2)}</span>
+          )}
+          {focusedCount >= 2 && (
+            <button
+              onClick={cycleLayout}
+              className="p-1 rounded hover:bg-[#2c2640] transition-colors"
+              title={`Layout: ${currentPreset}`}
+            >
+              <LayoutGrid size={13} style={{ color: '#8b80b3' }} />
+            </button>
           )}
           <button
             onClick={() => setShowSettings(true)}

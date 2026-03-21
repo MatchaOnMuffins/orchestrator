@@ -128,6 +128,13 @@ export interface AgentState {
   prUrl?: string;
 }
 
+// Pane layout tree (tmux-style binary splits)
+export type PaneNode =
+  | { type: 'leaf'; agentId: string }
+  | { type: 'split'; direction: 'h' | 'v'; ratio: number; children: [PaneNode, PaneNode] };
+
+export type LayoutPreset = 'tiled' | 'main-vertical' | 'main-horizontal' | 'even-horizontal' | 'even-vertical';
+
 // App settings
 export interface AppSettings {
   envVars: Record<string, string>;
@@ -138,7 +145,7 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   envVars: {},
-  maxPanes: 4,
+  maxPanes: 9,
   modelOverride: '',
   autoResume: true,
 };

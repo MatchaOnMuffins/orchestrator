@@ -7,8 +7,11 @@ import type {
   PersistedState,
   PersistedAgentState,
   AppSettings,
+  PaneNode,
+  LayoutPreset,
 } from '../../shared/types';
 import { AGENT_COLORS, DEFAULT_SETTINGS } from '../../shared/types';
+import { insertLeaf, removeLeaf, replaceAgentId, updateRatio, buildLayout, nextPreset } from './pane-layout';
 let colorIndex = 0;
 
 const PR_URL_RE = /https:\/\/github\.com\/[^\s/]+\/[^\s/]+\/pull\/\d+/;
@@ -95,6 +98,8 @@ export type TutorialStep = 'welcome' | 'create-agent' | 'give-task' | 'waiting-f
 export interface AgentStore {
   agents: Record<string, AgentState>;
   focusedAgentIds: string[];
+  paneLayout: PaneNode | null;
+  currentPreset: LayoutPreset;
   repoRoot: string | null;
   settings: AppSettings;
   tutorialStep: TutorialStep;
@@ -111,6 +116,8 @@ export interface AgentStore {
   unfocusAgent: (agentId: string) => void;
   archiveAgent: (agentId: string) => void;
   unarchiveAgent: (agentId: string) => void;
+  updatePaneRatio: (path: number[], ratio: number) => void;
+  cycleLayout: () => void;
   loadSettings: () => void;
   saveSettings: (settings: AppSettings) => void;
   startTutorial: () => void;
@@ -124,6 +131,8 @@ export interface AgentStore {
 export const useAgentStore = create<AgentStore>((set, get) => ({
   agents: {},
   focusedAgentIds: [],
+  paneLayout: null,
+  currentPreset: 'tiled' as LayoutPreset,
   repoRoot: null,
   settings: { ...DEFAULT_SETTINGS },
   tutorialStep: 'welcome' as TutorialStep,
@@ -206,9 +215,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }
 
     if (Object.keys(restoredAgents).length > 0) {
+      const allFocused = [...get().focusedAgentIds, ...focusedIds].slice(0, get().settings.maxPanes);
       set((state) => ({
         agents: { ...state.agents, ...restoredAgents },
-        focusedAgentIds: [...state.focusedAgentIds, ...focusedIds].slice(0, get().settings.maxPanes),
+        focusedAgentIds: allFocused,
+        paneLayout: buildLayout(allFocused, get().currentPreset),
       }));
     }
   },
@@ -240,13 +251,24 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
     set((state) => {
       const maxPanes = get().settings.maxPanes;
-      const focused = state.focusedAgentIds.length >= maxPanes
-        ? [...state.focusedAgentIds.slice(1), localId]
-        : [...state.focusedAgentIds, localId];
+      let focused: string[];
+      let layout: PaneNode | null;
+
+      if (state.focusedAgentIds.length >= maxPanes) {
+        // Evict oldest, remove from tree, add new
+        const evictedId = state.focusedAgentIds[0];
+        focused = [...state.focusedAgentIds.slice(1), localId];
+        const afterRemove = state.paneLayout ? removeLeaf(state.paneLayout, evictedId) : null;
+        layout = afterRemove ? insertLeaf(afterRemove, localId) : { type: 'leaf', agentId: localId };
+      } else {
+        focused = [...state.focusedAgentIds, localId];
+        layout = state.paneLayout ? insertLeaf(state.paneLayout, localId) : { type: 'leaf', agentId: localId };
+      }
 
       return {
         agents: { ...state.agents, [localId]: initialState },
         focusedAgentIds: focused,
+        paneLayout: layout,
       };
     });
 
@@ -297,14 +319,16 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             lastActivity: Date.now(),
           };
 
-          // Update focused IDs to point to the new real ID
+          // Update focused IDs and pane tree to point to the new real ID
           const focusedAgentIds = state.focusedAgentIds.map(
             (id) => id === agentId ? realAgentId : id
           );
+          const paneLayout = state.paneLayout ? replaceAgentId(state.paneLayout, agentId, realAgentId) : null;
 
           return {
             agents: { ...rest, [realAgentId]: updatedAgent },
             focusedAgentIds,
+            paneLayout,
           };
         });
         persistState(get());
@@ -345,6 +369,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       return {
         agents: rest,
         focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
+        paneLayout: state.paneLayout ? removeLeaf(state.paneLayout, agentId) : null,
       };
     });
     persistState(get());
@@ -353,21 +378,33 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   focusAgent: (agentId) => {
     set((state) => {
       if (state.focusedAgentIds.includes(agentId)) {
+        // Toggle off — unfocus
+        const focused = state.focusedAgentIds.filter((id) => id !== agentId);
         return {
-          focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
+          focusedAgentIds: focused,
+          paneLayout: state.paneLayout ? removeLeaf(state.paneLayout, agentId) : null,
         };
       }
       const maxPanes = get().settings.maxPanes;
-      const focused = state.focusedAgentIds.length >= maxPanes
-        ? [...state.focusedAgentIds.slice(1), agentId]
-        : [...state.focusedAgentIds, agentId];
-      return { focusedAgentIds: focused };
+      let focused: string[];
+      let layout: PaneNode | null;
+      if (state.focusedAgentIds.length >= maxPanes) {
+        const evictedId = state.focusedAgentIds[0];
+        focused = [...state.focusedAgentIds.slice(1), agentId];
+        const afterRemove = state.paneLayout ? removeLeaf(state.paneLayout, evictedId) : null;
+        layout = afterRemove ? insertLeaf(afterRemove, agentId) : { type: 'leaf', agentId };
+      } else {
+        focused = [...state.focusedAgentIds, agentId];
+        layout = state.paneLayout ? insertLeaf(state.paneLayout, agentId) : { type: 'leaf', agentId };
+      }
+      return { focusedAgentIds: focused, paneLayout: layout };
     });
   },
 
   unfocusAgent: (agentId) => {
     set((state) => ({
       focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
+      paneLayout: state.paneLayout ? removeLeaf(state.paneLayout, agentId) : null,
     }));
   },
 
@@ -378,6 +415,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       return {
         agents: { ...state.agents, [agentId]: { ...agent, archived: true } },
         focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
+        paneLayout: state.paneLayout ? removeLeaf(state.paneLayout, agentId) : null,
       };
     });
     persistState(get());
@@ -388,17 +426,45 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       const agent = state.agents[agentId];
       if (!agent) return state;
       const alreadyFocused = state.focusedAgentIds.includes(agentId);
-      const focused = alreadyFocused
-        ? state.focusedAgentIds
-        : state.focusedAgentIds.length >= get().settings.maxPanes
-          ? [...state.focusedAgentIds.slice(1), agentId]
-          : [...state.focusedAgentIds, agentId];
+      let focused: string[];
+      let layout: PaneNode | null;
+      if (alreadyFocused) {
+        focused = state.focusedAgentIds;
+        layout = state.paneLayout;
+      } else if (state.focusedAgentIds.length >= get().settings.maxPanes) {
+        const evictedId = state.focusedAgentIds[0];
+        focused = [...state.focusedAgentIds.slice(1), agentId];
+        const afterRemove = state.paneLayout ? removeLeaf(state.paneLayout, evictedId) : null;
+        layout = afterRemove ? insertLeaf(afterRemove, agentId) : { type: 'leaf', agentId };
+      } else {
+        focused = [...state.focusedAgentIds, agentId];
+        layout = state.paneLayout ? insertLeaf(state.paneLayout, agentId) : { type: 'leaf', agentId };
+      }
       return {
         agents: { ...state.agents, [agentId]: { ...agent, archived: false } },
         focusedAgentIds: focused,
+        paneLayout: layout,
       };
     });
     persistState(get());
+  },
+
+  updatePaneRatio: (path, ratio) => {
+    set((state) => ({
+      paneLayout: state.paneLayout ? updateRatio(state.paneLayout, path, ratio) : null,
+    }));
+  },
+
+  cycleLayout: () => {
+    set((state) => {
+      const ids = state.focusedAgentIds;
+      if (ids.length === 0) return state;
+      const next = nextPreset(state.currentPreset);
+      return {
+        currentPreset: next,
+        paneLayout: buildLayout(ids, next),
+      };
+    });
   },
 
   loadSettings: async () => {
