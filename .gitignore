@@ -4,3 +4,4 @@ release/
 .worktrees/
 .orchestrator/
 .DS_Store
+.claude/
