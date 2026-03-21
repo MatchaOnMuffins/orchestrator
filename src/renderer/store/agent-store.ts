@@ -88,6 +88,7 @@ export type AgentUIEvent =
   | { type: 'tool_start'; toolCall: ToolCall }
   | { type: 'tool_end'; toolCall: ToolCall }
   | { type: 'file_modified'; filePath: string }
+  | { type: 'files_synced'; files: string[] }
   | { type: 'cost_update'; costUsd: number; tokens: { input: number; output: number } }
   | { type: 'completed'; result: string; durationMs: number }
   | { type: 'error'; error: string }
@@ -551,6 +552,9 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
         : [...agent.filesModified, event.filePath];
       return { ...agent, filesModified, lastActivity: now };
     }
+
+    case 'files_synced':
+      return { ...agent, filesModified: event.files, lastActivity: now };
 
     case 'cost_update':
       return { ...agent, costUsd: event.costUsd, tokensUsed: { input: event.tokens.input, output: event.tokens.output }, lastActivity: now };

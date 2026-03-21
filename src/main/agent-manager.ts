@@ -27,6 +27,7 @@ export type AgentUIEvent =
   | { type: 'tool_start'; toolCall: ToolCall }
   | { type: 'tool_end'; toolCall: ToolCall }
   | { type: 'file_modified'; filePath: string }
+  | { type: 'files_synced'; files: string[] }
   | { type: 'cost_update'; costUsd: number; tokens: { input: number; output: number } }
   | { type: 'completed'; result: string; durationMs: number }
   | { type: 'error'; error: string }
@@ -44,6 +45,8 @@ interface AgentEntry {
   conversation: ConversationMessage[];
   activeToolCalls: Map<string, ToolCall>;
   filesModified: Set<string>;
+  /** SHA of the commit this branch forked from — used for accurate git diff */
+  forkCommit: string | null;
   tokens: { input: number; output: number };
   costUsd: number;
   stdoutBuffer: string;
@@ -75,7 +78,7 @@ function getRepoRoot(cwd: string): string {
   return gitExec(cwd, 'rev-parse --show-toplevel');
 }
 
-function createWorktree(repoRoot: string, branchName: string): string {
+function createWorktree(repoRoot: string, branchName: string): { worktreePath: string; forkCommit: string } {
   const worktreeDir = path.join(repoRoot, '.worktrees', branchName);
 
   if (fs.existsSync(worktreeDir)) {
@@ -87,8 +90,23 @@ function createWorktree(repoRoot: string, branchName: string): string {
     }
   }
 
+  // Capture HEAD before branching — this is the fork point
+  const forkCommit = gitExec(repoRoot, 'rev-parse HEAD');
   gitExec(repoRoot, `worktree add -b "${branchName}" "${worktreeDir}" HEAD`);
-  return worktreeDir;
+  return { worktreePath: worktreeDir, forkCommit };
+}
+
+/** Resolve the fork commit for a restored agent by finding the merge-base with main. */
+function resolveForkCommit(worktreePath: string): string | null {
+  try {
+    return gitExec(worktreePath, 'merge-base HEAD main');
+  } catch {
+    try {
+      return gitExec(worktreePath, 'merge-base HEAD master');
+    } catch {
+      return null;
+    }
+  }
 }
 
 function removeWorktree(repoRoot: string, worktreePath: string, branchName: string): void {
@@ -133,8 +151,9 @@ export class AgentManager {
     const branchName = `orchestrator/${slugName}-${id.slice(0, 8)}`;
 
     let worktreePath: string;
+    let forkCommit: string;
     try {
-      worktreePath = createWorktree(payload.repoRoot, branchName);
+      ({ worktreePath, forkCommit } = createWorktree(payload.repoRoot, branchName));
     } catch (err: any) {
       const config: AgentConfig = {
         id,
@@ -153,6 +172,7 @@ export class AgentManager {
         conversation: [],
         activeToolCalls: new Map(),
         filesModified: new Set(),
+        forkCommit: null,
         tokens: { input: 0, output: 0 },
         costUsd: 0,
         stdoutBuffer: '',
@@ -182,6 +202,7 @@ export class AgentManager {
       conversation: [],
       activeToolCalls: new Map(),
       filesModified: new Set(),
+      forkCommit,
       tokens: { input: 0, output: 0 },
       costUsd: 0,
       stdoutBuffer: '',
@@ -225,6 +246,7 @@ export class AgentManager {
       conversation: [],
       activeToolCalls: new Map(),
       filesModified: new Set(),
+      forkCommit: resolveForkCommit(worktreePath),
       tokens: { input: 0, output: 0 },
       costUsd: 0,
       stdoutBuffer: '',
@@ -566,6 +588,8 @@ export class AgentManager {
       });
       // Set to idle — agent is alive and waiting for more messages
       this.setStatus(entry, 'idle');
+      // Reconcile tracked files with actual git state (catches reverts, bash edits, etc.)
+      this.syncFilesFromGit(entry);
     }
   }
 
@@ -605,6 +629,32 @@ export class AgentManager {
         entry.filesModified.add(relative);
         this.emitEvent(entry.config.id, { type: 'file_modified', filePath: relative });
       }
+    }
+  }
+
+  private syncFilesFromGit(entry: AgentEntry): void {
+    if (!entry.config.worktreePath) return;
+    try {
+      const forkCommit = entry.forkCommit ?? resolveForkCommit(entry.config.worktreePath);
+      if (!forkCommit) return;
+      // Cache for future calls
+      if (!entry.forkCommit) entry.forkCommit = forkCommit;
+
+      // Diff working tree against fork point: catches committed + uncommitted changes
+      const output = gitExec(entry.config.worktreePath, `diff --name-only ${forkCommit}`);
+      const gitFiles = output ? output.split('\n').filter(Boolean) : [];
+      const gitSet = new Set(gitFiles);
+
+      // Only emit if the set actually changed
+      const same =
+        gitSet.size === entry.filesModified.size &&
+        gitFiles.every((f) => entry.filesModified.has(f));
+      if (!same) {
+        entry.filesModified = gitSet;
+        this.emitEvent(entry.config.id, { type: 'files_synced', files: gitFiles });
+      }
+    } catch {
+      // git diff can fail if worktree was just created or HEAD doesn't exist yet — ignore
     }
   }
 }
