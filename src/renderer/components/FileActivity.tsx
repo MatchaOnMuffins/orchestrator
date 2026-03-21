@@ -69,7 +69,7 @@ function TreeNodeRow({
   node: TreeNode;
   depth: number;
   isDir: boolean;
-  agentColorMap: Map<string, { color: string; name: string }>;
+  agentColorMap: Map<string, { color: string; name: string; branch: string }>;
 }) {
   // Auto-expand directories that contain overlaps, collapse others
   const [expanded, setExpanded] = useState(node.hasOverlapDescendant);
@@ -115,7 +115,7 @@ function TreeNodeRow({
                 key={id}
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: info.color }}
-                title={info.name}
+                title={`${info.name} (${info.branch})`}
               />
             );
           })}
@@ -185,9 +185,9 @@ export default function FileActivity({ onClose }: { onClose: () => void }) {
   }, [agents, repoRoot]);
 
   const agentColorMap = useMemo(() => {
-    const map = new Map<string, { color: string; name: string }>();
+    const map = new Map<string, { color: string; name: string; branch: string }>();
     for (const agent of Object.values(agents)) {
-      map.set(agent.config.id, { color: agent.config.color, name: agent.config.name });
+      map.set(agent.config.id, { color: agent.config.color, name: agent.config.name, branch: agent.config.branch });
     }
     return map;
   }, [agents]);
@@ -247,6 +247,27 @@ export default function FileActivity({ onClose }: { onClose: () => void }) {
           ))
         )}
       </div>
+
+      {/* Agent legend */}
+      {agentCount > 0 && (
+        <div className="shrink-0 border-t border-[#2c2640] px-3 py-1.5 flex flex-col gap-1">
+          <span className="text-[9px] font-semibold uppercase tracking-wider text-[#404059]">Agents</span>
+          {Object.values(agents)
+            .filter((a) => !a.archived && a.filesModified.length > 0)
+            .map((a) => (
+              <div key={a.config.id} className="flex items-center gap-1.5 text-[10px] text-[#8b80b3] min-w-0">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: a.config.color }}
+                />
+                <span className="truncate font-medium text-[#c5bfd9]">{a.config.name}</span>
+                <span className="truncate text-[#404059] ml-auto" title={a.config.branch}>
+                  {a.config.branch}
+                </span>
+              </div>
+            ))}
+        </div>
+      )}
 
       {/* Footer */}
       <div className="shrink-0 border-t border-[#2c2640] px-3 py-1.5">
