@@ -48,6 +48,13 @@ function MessageBlock({ message }: { message: ConversationMessage }) {
   if (message.role === "user") {
     return (
       <div className="px-3 py-2 mb-1 bg-[#003333]/40 border-l-2 border-[#00cccc] rounded-r">
+        {message.images && message.images.length > 0 && (
+          <div className="flex gap-1.5 mb-1.5 flex-wrap">
+            {message.images.map((img, i) => (
+              <img key={i} src={`data:${img.mediaType};base64,${img.base64}`} alt="" className="max-h-48 rounded border border-[#404059] object-contain" />
+            ))}
+          </div>
+        )}
         <p className="text-sm text-[#99ffff] whitespace-pre-wrap break-words">{message.content}</p>
       </div>
     );

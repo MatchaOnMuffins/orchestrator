@@ -1,8 +1,9 @@
 import { ipcMain, BrowserWindow, dialog, app } from 'electron';
 import { execSync } from 'child_process';
+import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { IPC, SpawnAgentPayload, PersistedState, DirEntry, AppSettings, DEFAULT_SETTINGS, GitStatusResult, GitFileStatus } from '../shared/types';
+import { IPC, SpawnAgentPayload, PersistedState, DirEntry, AppSettings, DEFAULT_SETTINGS, GitStatusResult, GitFileStatus, ImageAttachment } from '../shared/types';
 import { AgentManager, AgentUIEvent } from './agent-manager';
 
 let agentManager: AgentManager | null = null;
@@ -56,9 +57,9 @@ export function setupIpcHandlers(getWindow: () => BrowserWindow | null): AgentMa
     return agentManager.restoreAgent(payload);
   });
 
-  ipcMain.handle(IPC.AGENT_SEND_MESSAGE, (_event, agentId: string, message: string): void => {
+  ipcMain.handle(IPC.AGENT_SEND_MESSAGE, (_event, agentId: string, message: string, images?: ImageAttachment[]): void => {
     if (!agentManager) throw new Error('AgentManager not initialised');
-    agentManager.sendMessage(agentId, message);
+    agentManager.sendMessage(agentId, message, images);
   });
 
   ipcMain.handle(IPC.AGENT_INTERRUPT, (_event, agentId: string): void => {
@@ -194,6 +195,23 @@ export function setupIpcHandlers(getWindow: () => BrowserWindow | null): AgentMa
 
   ipcMain.handle(IPC.GIT_COMMIT, (_event, worktreePath: string, message: string): void => {
     execSync(`git commit -m ${JSON.stringify(message)}`, { cwd: worktreePath });
+  });
+
+  // Save a base64 image to .orchestrator/images/<filename> and return the filename
+  ipcMain.handle(IPC.IMAGE_SAVE, (_event, repoRoot: string, base64: string, mediaType: string): string => {
+    const ext = mediaType.split('/')[1] || 'png';
+    const filename = `${randomUUID()}.${ext}`;
+    const dir = path.join(repoRoot, STATE_DIR, 'images');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, filename), Buffer.from(base64, 'base64'));
+    return filename;
+  });
+
+  // Load a saved image from .orchestrator/images/<filename> as base64
+  ipcMain.handle(IPC.IMAGE_LOAD, (_event, repoRoot: string, filename: string): string | null => {
+    const filePath = path.join(repoRoot, STATE_DIR, 'images', filename);
+    if (!fs.existsSync(filePath)) return null;
+    return fs.readFileSync(filePath).toString('base64');
   });
 
   return agentManager;

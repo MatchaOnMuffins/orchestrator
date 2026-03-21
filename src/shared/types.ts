@@ -97,10 +97,18 @@ export interface ToolCall {
   timestamp: number;
 }
 
+export interface ImageAttachment {
+  mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+  base64: string;
+  /** Relative path within .orchestrator/images/ — set after saving to disk */
+  filePath?: string;
+}
+
 export interface ConversationMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  images?: ImageAttachment[];
   toolCalls?: ToolCall[];
   timestamp: number;
 }
@@ -155,6 +163,8 @@ export const IPC = {
   GIT_STATUS: "git:status",
   GIT_COMMIT: "git:commit",
   GIT_STAGE: "git:stage",
+  IMAGE_SAVE: "image:save",
+  IMAGE_LOAD: "image:load",
 } as const;
 
 export interface DirEntry {
@@ -200,6 +210,7 @@ export interface SpawnAgentPayload {
   prompt: string;
   color: string;
   repoRoot: string;
+  images?: ImageAttachment[];
 }
 
 export interface AgentEventPayload {
