@@ -138,18 +138,25 @@ function SpotlightOverlay({ rects, onClickAway }: { rects: DOMRect[]; onClickAwa
   const radius = 8;
   const deadZone = 48; // px around cutouts where clicks pass through (don't dismiss)
 
-  const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+  // Listen on window so clicks pass through to the actual UI elements,
+  // but dismiss the tutorial when clicking far from any spotlight cutout
+  useEffect(() => {
     if (!onClickAway) return;
-    const { clientX, clientY } = e;
-    const nearCutout = rects.some((r) =>
-      clientX >= r.left - deadZone && clientX <= r.right + deadZone &&
-      clientY >= r.top - deadZone && clientY <= r.bottom + deadZone
-    );
-    if (!nearCutout) onClickAway();
-  };
+    const handler = (e: MouseEvent) => {
+      const { clientX, clientY } = e;
+      const nearCutout = rects.some((r) =>
+        clientX >= r.left - deadZone && clientX <= r.right + deadZone &&
+        clientY >= r.top - deadZone && clientY <= r.bottom + deadZone
+      );
+      if (!nearCutout) onClickAway();
+    };
+    // Use timeout so the current click doesn't immediately dismiss
+    const id = setTimeout(() => window.addEventListener('click', handler), 0);
+    return () => { clearTimeout(id); window.removeEventListener('click', handler); };
+  }, [rects, onClickAway]);
 
   return (
-    <svg className="fixed inset-0 z-[10000] w-full h-full pointer-events-auto" onClick={handleClick}>
+    <svg className="fixed inset-0 z-[10000] w-full h-full pointer-events-none">
       <defs>
         <mask id="tutorial-spotlight">
           <rect width="100%" height="100%" fill="white" />
