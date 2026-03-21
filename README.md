@@ -2,7 +2,7 @@
 
 # Orchestrator
 
-**Run multiple Claude Code agents in parallel, each in its own git worktree.**
+A desktop app for running multiple Claude Code agents on the same repo at the same time.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-35-47848F.svg)](https://www.electronjs.org/)
@@ -12,21 +12,21 @@
 
 </div>
 
-## Why
+## The idea
 
-You have a repo. You want 5 things done at once. Each Claude Code agent needs its own space to work without stepping on the others.
+Sometimes you want multiple Claude Code agents working on different parts of a codebase at the same time. The problem is they'll step on each other if they're all editing the same files in the same directory.
 
-Orchestrator gives each agent an isolated git worktree and branch, shows you what they're all doing in real time, and lets you talk to any of them whenever you want.
+Orchestrator solves this by giving each agent its own git worktree and branch. You can see what all of them are doing, send them follow-up messages, and come back later to pick up where you left off.
 
-## What You Get
+## What it does
 
-- **Parallel agents** — up to 10 Claude Code instances working simultaneously
-- **Isolated worktrees** — each agent on its own branch, no conflicts
-- **Live observability** — tool calls, file changes, tokens, cost per agent
-- **Persistent sessions** — close the app, reopen it, pick up where you left off
-- **Tmux-like panes** — 1–4 agents visible at once, tab to switch
+Each agent gets an isolated copy of the repo via `git worktree`. You can have up to 10 running at once. The interface is split into panes (like tmux) so you can watch several agents work side by side. Every tool call, file edit, and token count shows up in real time.
 
-## Get Running
+Sessions are saved to disk, so if you close the app and come back, your agents resume with their full conversation history intact.
+
+## Getting started
+
+You'll need Node 18+ and the [Claude Code CLI](https://www.npmjs.com/package/@anthropic-ai/claude-code) installed and authenticated.
 
 ```bash
 git clone https://github.com/MatchaOnMuffins/orchestrator.git
@@ -35,17 +35,11 @@ npm install
 npm run dev:electron
 ```
 
-Requires Node 18+ and [Claude Code CLI](https://www.npmjs.com/package/@anthropic-ai/claude-code) installed.
+The app will open and ask you to pick a git repo. From there, click "+ New" to create an agent, type what you want it to do, and it'll start working.
 
-## How It Works
+## Built with
 
-Open a repo. Click **+ New**. Type a task. A worktree is created, a Claude process spawns, and the agent starts working. Send follow-ups anytime — agents stay alive between turns.
-
-State saves to `.orchestrator/state.json` in your project. Agents resume with full context on reopen.
-
-## Stack
-
-Electron &middot; React 19 &middot; Zustand &middot; Tailwind &middot; Vite &middot; TypeScript
+Electron, React 19, Zustand, Tailwind CSS, Vite, and TypeScript.
 
 ## License
 
