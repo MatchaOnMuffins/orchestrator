@@ -4,6 +4,7 @@ export interface OrchestratorAPI {
   spawnAgent: (payload: SpawnAgentPayload) => Promise<string>;
   restoreAgent: (payload: { name: string; prompt: string; color: string; branch: string; sessionId: string | null; repoRoot: string }) => Promise<string | null>;
   sendMessage: (agentId: string, message: string) => Promise<void>;
+  interruptAgent: (agentId: string) => Promise<void>;
   abortAgent: (agentId: string) => Promise<void>;
   removeWorktree: (agentId: string) => Promise<void>;
   getRepoRoot: (cwd: string) => Promise<string>;

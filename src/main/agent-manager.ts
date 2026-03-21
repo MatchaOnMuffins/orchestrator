@@ -241,6 +241,15 @@ export class AgentManager {
     this.writeMessage(entry, message);
   }
 
+  interruptAgent(agentId: string): void {
+    const entry = this.agents.get(agentId);
+    if (!entry || !entry.process) return;
+
+    // SIGINT tells Claude CLI to cancel the current turn.
+    // The process stays alive and will emit a result, then wait for the next message.
+    entry.process.kill('SIGINT');
+  }
+
   abortAgent(agentId: string): void {
     const entry = this.agents.get(agentId);
     if (!entry) return;

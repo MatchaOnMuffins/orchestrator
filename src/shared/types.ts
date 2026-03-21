@@ -122,6 +122,7 @@ export interface AgentState {
 export const IPC = {
   AGENT_SPAWN: "agent:spawn",
   AGENT_SEND_MESSAGE: "agent:send-message",
+  AGENT_INTERRUPT: "agent:interrupt",
   AGENT_ABORT: "agent:abort",
   AGENT_EVENT: "agent:event",
   AGENTS_LIST: "agents:list",

@@ -72,6 +72,7 @@ export interface AgentStore {
   setRepoRoot: (path: string) => void;
   createAgent: () => void;                                     // empty pane, no worktree
   sendMessage: (agentId: string, message: string) => void;     // lazy-inits on first message
+  interruptAgent: (agentId: string) => void;                   // SIGINT — stop turn, stay alive
   abortAgent: (agentId: string) => void;
   deleteAgent: (agentId: string) => void;                      // remove worktree + state
   focusAgent: (agentId: string) => void;
@@ -228,6 +229,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
     // Agent already initialized — just send the message
     window.orchestrator.sendMessage(agentId, message);
+  },
+
+  interruptAgent: (agentId) => {
+    window.orchestrator.interruptAgent(agentId);
   },
 
   abortAgent: (agentId) => {

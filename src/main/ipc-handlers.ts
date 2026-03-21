@@ -36,6 +36,11 @@ export function setupIpcHandlers(mainWindow: BrowserWindow): AgentManager {
     agentManager.sendMessage(agentId, message);
   });
 
+  ipcMain.handle(IPC.AGENT_INTERRUPT, (_event, agentId: string): void => {
+    if (!agentManager) throw new Error('AgentManager not initialised');
+    agentManager.interruptAgent(agentId);
+  });
+
   ipcMain.handle(IPC.AGENT_ABORT, (_event, agentId: string): void => {
     if (!agentManager) throw new Error('AgentManager not initialised');
     agentManager.abortAgent(agentId);

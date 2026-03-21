@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from "react";
-import { X, Send, Square, GitBranch, FolderTree, Trash2 } from "lucide-react";
+import { X, Send, Square, GitBranch, FolderTree, Trash2, Hand } from "lucide-react";
 import { useAgentStore } from "../store/agent-store";
 import ConversationView from "./ConversationView";
 import FileExplorer from "./FileExplorer";
@@ -17,6 +17,7 @@ function formatTokens(n: number): string { return n < 1000 ? String(n) : n < 1e6
 export default function AgentPane({ agentId }: { agentId: string }) {
   const agent = useAgentStore((s) => s.agents[agentId]);
   const sendMessage = useAgentStore((s) => s.sendMessage);
+  const interruptAgent = useAgentStore((s) => s.interruptAgent);
   const abortAgent = useAgentStore((s) => s.abortAgent);
   const deleteAgent = useAgentStore((s) => s.deleteAgent);
   const unfocusAgent = useAgentStore((s) => s.unfocusAgent);
@@ -96,10 +97,18 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           <span className="text-[11px] text-[#2c2640] flex-shrink-0">|</span>
           <span className="text-[11px] text-[#6f609f] flex-shrink-0">{formatTokens(totalTokens)} tok</span>
           {canAbort && (
-            <button onClick={() => abortAgent(agentId)}
-              className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded bg-[#993366] hover:bg-[#cc6699] text-white transition-colors flex-shrink-0">
-              <Square size={10} />Abort
-            </button>
+            <>
+              <button onClick={() => interruptAgent(agentId)}
+                className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded bg-[#806600] hover:bg-[#b38f00] text-white transition-colors flex-shrink-0"
+                title="Interrupt current turn (agent stays alive)">
+                <Hand size={10} />Interrupt
+              </button>
+              <button onClick={() => abortAgent(agentId)}
+                className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded bg-[#993366] hover:bg-[#cc6699] text-white transition-colors flex-shrink-0"
+                title="Kill agent process entirely">
+                <Square size={10} />Abort
+              </button>
+            </>
           )}
         </div>
       </div>

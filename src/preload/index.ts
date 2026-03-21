@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld('orchestrator', {
   sendMessage: (agentId: string, message: string): Promise<void> =>
     ipcRenderer.invoke('agent:send-message', agentId, message),
 
+  interruptAgent: (agentId: string): Promise<void> =>
+    ipcRenderer.invoke('agent:interrupt', agentId),
+
   abortAgent: (agentId: string): Promise<void> =>
     ipcRenderer.invoke('agent:abort', agentId),
 

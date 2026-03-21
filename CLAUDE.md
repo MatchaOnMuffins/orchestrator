@@ -19,6 +19,12 @@ npm run dev:electron
 
 # Type-check all targets
 npx tsc -p tsconfig.main.json --noEmit && npx tsc -p tsconfig.preload.json --noEmit && npx tsc --noEmit
+
+# Package for distribution
+npm run package          # current platform
+npm run package:mac      # macOS (.dmg + .zip)
+npm run package:win      # Windows (NSIS + .zip)
+npm run package:linux    # Linux (AppImage + .deb)
 ```
 
 ## Architecture
@@ -70,3 +76,7 @@ Each agent gets its own **git worktree** with a branch named `orchestrator/<slug
 - `.worktrees/` and `.orchestrator/` are gitignored
 - Must clear `currentToolCall` on `completed` and `error` events or the tool spinner persists
 - Color palette: space-indigo (surfaces), dusty-grape (borders), pale-sky (tool accents), black/cyan (active/focus), white/pink (errors). All hex values — no Tailwind color classes
+- Packaged app uses `zsh -ilc 'env'` at startup to inherit the user's full shell environment (PATH, AWS_PROFILE, CLAUDE_CODE_USE_BEDROCK, etc.) — Finder launches with minimal env
+- Don't hardcode `--model` — users may be on Bedrock/Vertex with different model IDs
+- Startup checks for `claude` CLI; shows native error dialog if not found
+- electron-builder config is in `package.json` `"build"` field; output goes to `release/`
