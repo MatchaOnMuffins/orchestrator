@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FolderOpen, Plus, CheckCircle, Settings, LayoutGrid } from 'lucide-react';
+import { FolderOpen, Plus, CheckCircle, Settings, LayoutGrid, Activity } from 'lucide-react';
+import { normalizeWorktreePath } from '../shared/types';
 import { useAgentStore } from './store/agent-store';
 import { useAgentEvents } from './hooks/use-agent-events';
 import AgentStrip from './components/AgentStrip';
 import PaneGrid from './components/PaneGrid';
+import FileActivity from './components/FileActivity';
 import SettingsModal from './components/SettingsModal';
 import TutorialOverlay from './components/TutorialOverlay';
 
@@ -70,6 +72,22 @@ export default function App() {
   const focusedCount = useAgentStore((s) => s.focusedAgentIds.length);
   const loadSettings = useAgentStore((s) => s.loadSettings);
   const [showSettings, setShowSettings] = useState(false);
+  const [showFileActivity, setShowFileActivity] = useState(false);
+
+  // Check for file overlaps across agents for the badge
+  const overlapCount = useMemo(() => {
+    const fileMap = new Map<string, number>();
+    for (const agent of Object.values(agents)) {
+      if (agent.archived) continue;
+      for (const filePath of agent.filesModified) {
+        const relative = normalizeWorktreePath(filePath, repoRoot ?? undefined);
+        fileMap.set(relative, (fileMap.get(relative) ?? 0) + 1);
+      }
+    }
+    let count = 0;
+    for (const v of fileMap.values()) if (v > 1) count++;
+    return count;
+  }, [agents, repoRoot]);
 
   useEffect(() => { loadSettings(); }, [loadSettings]);
 
@@ -113,6 +131,18 @@ export default function App() {
             </button>
           )}
           <button
+            onClick={() => setShowFileActivity(v => !v)}
+            className={`p-1 rounded transition-colors relative ${showFileActivity ? 'bg-[#006666]' : 'hover:bg-[#2c2640]'}`}
+            title="File activity"
+          >
+            <Activity size={13} style={{ color: showFileActivity ? '#00ffff' : '#8b80b3' }} />
+            {overlapCount > 0 && !showFileActivity && (
+              <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#ffaa00] text-[#0f0d16] text-[7px] font-bold flex items-center justify-center">
+                {overlapCount}
+              </span>
+            )}
+          </button>
+          <button
             onClick={() => setShowSettings(true)}
             className="p-1 rounded hover:bg-[#2c2640] transition-colors"
             title="Settings"
@@ -131,7 +161,10 @@ export default function App() {
         </div>
       </div>
 
-      <PaneGrid />
+      <div className="flex flex-1 min-h-0">
+        <PaneGrid />
+        {showFileActivity && <FileActivity onClose={() => setShowFileActivity(false)} />}
+      </div>
 
       {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
       <TutorialOverlay />

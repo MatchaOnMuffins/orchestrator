@@ -1,11 +1,12 @@
-import React, { useState, useCallback, useRef, useEffect } from "react";
-import { X, Send, Square, GitBranch, GitCommitHorizontal, GitPullRequest, FolderTree, Trash2, Hand, Archive, ArchiveRestore, ExternalLink } from "lucide-react";
+import React, { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { X, Send, Square, GitBranch, GitCommitHorizontal, GitPullRequest, Trash2, Hand, Archive, ArchiveRestore, ExternalLink, Terminal, Copy, Code2, AlertTriangle } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { useAgentStore } from "../store/agent-store";
 import ConversationView from "./ConversationView";
-import FileExplorer from "./FileExplorer";
 import CommitBox from "./CommitBox";
 import DeleteModal from "./DeleteModal";
 import type { AgentStatus, ImageAttachment } from "../../shared/types";
+import { normalizeWorktreePath } from "../../shared/types";
 
 const STATUS_TEXT: Record<AgentStatus, string> = {
   idle: "Idle", thinking: "Thinking...", streaming: "Streaming...",
@@ -43,10 +44,37 @@ export default function AgentPane({ agentId }: { agentId: string }) {
   const unfocusAgent = useAgentStore((s) => s.unfocusAgent);
   const [input, setInput] = useState("");
   const [images, setImages] = useState<ImageAttachment[]>([]);
-  const [showFiles, setShowFiles] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showCommit, setShowCommit] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const settings = useAgentStore((s) => s.settings);
+  const repoRoot = useAgentStore((s) => s.repoRoot);
+
+  // Collect other agents' filesModified (just the arrays, not full agent objects)
+  const otherAgentsFiles = useAgentStore(useShallow(useCallback((s: { agents: Record<string, import("../../shared/types").AgentState> }) => {
+    const result: string[][] = [];
+    for (const [id, a] of Object.entries(s.agents)) {
+      if (id === agentId || a.archived || a.filesModified.length === 0) continue;
+      result.push(a.filesModified);
+    }
+    return result;
+  }, [agentId])));
+
+  // Count how many other agents share files with this one
+  const hasOverlap = useMemo(() => {
+    if (!agent || agent.filesModified.length === 0) return false;
+    const myFiles = new Set(agent.filesModified.map(f => normalizeWorktreePath(f, repoRoot ?? undefined)));
+    for (const otherFiles of otherAgentsFiles) {
+      for (const f of otherFiles) {
+        if (myFiles.has(normalizeWorktreePath(f, repoRoot ?? undefined))) return true;
+      }
+    }
+    return false;
+  }, [agent, repoRoot, otherAgentsFiles]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => () => clearTimeout(copiedTimerRef.current), []);
 
   useEffect(() => {
     const ta = textareaRef.current;
@@ -150,6 +178,11 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: agent.config.color }} />
           <span className="text-sm font-semibold truncate">{agent.config.name}</span>
           {agent.archived && <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#2c2640] text-[#6f609f] font-semibold shrink-0">Archived</span>}
+          {hasOverlap && !agent.archived && (
+            <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-[#4d3300] text-[#ffaa00] shrink-0" title="Files overlap with other agents">
+              <AlertTriangle size={9} />overlap
+            </span>
+          )}
           <span className="flex items-center gap-1 text-[11px] text-[#6f609f] font-mono truncate min-w-0">
             <GitBranch size={10} className="flex-shrink-0" /><span className="truncate">{agent.config.branch}</span>
           </span>
@@ -166,12 +199,34 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           <div className="flex-1" />
           {worktreePath && (
             <>
-              <button onClick={() => setShowFiles(v => !v)}
-                className={`p-1 rounded transition-colors flex-shrink-0 ${showFiles ? "bg-[#006666] text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
-                title="Toggle file explorer"><FolderTree size={13} /></button>
-              <button onClick={() => setShowCommit(v => !v)}
-                className={`p-1 rounded transition-colors flex-shrink-0 ${showCommit ? "bg-[#006666] text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
-                title="Toggle commit panel"><GitCommitHorizontal size={13} /></button>
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(worktreePath);
+                  setCopied(true);
+                  clearTimeout(copiedTimerRef.current);
+                  copiedTimerRef.current = setTimeout(() => setCopied(false), 1500);
+                }}
+                className={`p-1 rounded transition-colors flex-shrink-0 ${copied ? "text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
+                title={copied ? "Copied!" : "Copy worktree path"}>
+                <Copy size={13} />
+              </button>
+              <button
+                onClick={() => window.orchestrator.openInEditor(worktreePath, settings.defaultEditor)}
+                className="p-1 rounded transition-colors flex-shrink-0 text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"
+                title="Open in editor">
+                <Code2 size={13} />
+              </button>
+              <button
+                onClick={() => window.orchestrator.openInTerminal(worktreePath, settings.defaultTerminal)}
+                className="p-1 rounded transition-colors flex-shrink-0 text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"
+                title="Open in terminal">
+                <Terminal size={13} />
+              </button>
+              {settings.showCommitBox && (
+                <button onClick={() => setShowCommit(v => !v)}
+                  className={`p-1 rounded transition-colors flex-shrink-0 ${showCommit ? "bg-[#006666] text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
+                  title="Toggle commit panel"><GitCommitHorizontal size={13} /></button>
+              )}
             </>
           )}
           {!agent.archived && (
@@ -207,13 +262,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
         <div className="flex-1 min-w-0 flex flex-col">
           <ConversationView messages={agent.conversation} status={agent.status} currentToolCall={agent.currentToolCall} />
         </div>
-        {showFiles && worktreePath && (
-          <div className="w-48 shrink-0 border-l border-[#2c2640] bg-[#0f0d16] overflow-hidden flex flex-col">
-            <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#404059] shrink-0 border-b border-[#2c2640]">Worktree</div>
-            <FileExplorer repoRoot={worktreePath} />
-          </div>
-        )}
-        {showCommit && worktreePath && (
+        {showCommit && settings.showCommitBox && worktreePath && (
           <div className="w-56 shrink-0 border-l border-[#2c2640] bg-[#0f0d16] overflow-hidden flex flex-col">
             <CommitBox worktreePath={worktreePath} />
           </div>

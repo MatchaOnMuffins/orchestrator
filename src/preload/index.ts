@@ -63,6 +63,12 @@ contextBridge.exposeInMainWorld('orchestrator', {
     shell.openExternal(url);
   },
 
+  openInEditor: (worktreePath: string, editor: string): Promise<string | null> =>
+    ipcRenderer.invoke('handoff:open-editor', worktreePath, editor),
+
+  openInTerminal: (worktreePath: string, terminal: string): Promise<string | null> =>
+    ipcRenderer.invoke('handoff:open-terminal', worktreePath, terminal),
+
   onAgentEvent: (callback: (payload: AgentEventPayload) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: AgentEventPayload) =>
       callback(payload);
