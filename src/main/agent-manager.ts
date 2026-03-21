@@ -232,8 +232,8 @@ export class AgentManager {
     };
 
     this.agents.set(id, entry);
-    // Launch with --resume if we have a session ID to restore Claude's context
-    this.launchProcess(entry, payload.sessionId ?? undefined);
+    // Don't launch process yet — it will spawn on first sendMessage()
+    // via the existing respawn logic (checks entry.sessionId when process is null).
     return id;
   }
 
