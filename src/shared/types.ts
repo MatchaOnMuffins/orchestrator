@@ -182,6 +182,8 @@ export const IPC = {
   OPEN_EXTERNAL: "shell:open-external",
   OPEN_IN_EDITOR: "handoff:open-editor",
   OPEN_IN_TERMINAL: "handoff:open-terminal",
+  SESSION_STATE: "session:state",
+  SESSION_SET_REPO: "session:set-repo",
 } as const;
 
 /**
@@ -255,6 +257,23 @@ export interface PersistedState {
   repoRoot: string;
   agents: PersistedAgentState[];
   tutorialDismissed?: boolean;
+}
+
+// Session state returned from main process on reconnect (e.g. after renderer refresh)
+export interface SessionAgentState {
+  id: string;
+  config: AgentConfig;
+  status: AgentStatus;
+  conversation: ConversationMessage[];
+  filesModified: string[];
+  tokens: { input: number; output: number };
+  costUsd: number;
+  sessionId: string | null;
+}
+
+export interface SessionState {
+  repoRoot: string | null;
+  agents: SessionAgentState[];
 }
 
 // IPC payload types

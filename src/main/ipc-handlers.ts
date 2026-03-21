@@ -3,7 +3,7 @@ import { execSync } from 'child_process';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { IPC, SpawnAgentPayload, PersistedState, DirEntry, AppSettings, DEFAULT_SETTINGS, GitStatusResult, GitFileStatus, ImageAttachment } from '../shared/types';
+import { IPC, SpawnAgentPayload, PersistedState, DirEntry, AppSettings, DEFAULT_SETTINGS, GitStatusResult, GitFileStatus, ImageAttachment, SessionState } from '../shared/types';
 import { AgentManager, AgentUIEvent } from './agent-manager';
 
 let agentManager: AgentManager | null = null;
@@ -290,6 +290,15 @@ export function setupIpcHandlers(getWindow: () => BrowserWindow | null): AgentMa
     } catch (err: any) {
       return `Failed to open terminal: ${err.message ?? 'unknown error'}`;
     }
+  });
+
+  ipcMain.handle(IPC.SESSION_STATE, (): SessionState => {
+    if (!agentManager) return { repoRoot: null, agents: [] };
+    return agentManager.getSessionState();
+  });
+
+  ipcMain.handle(IPC.SESSION_SET_REPO, (_event, repoRoot: string): void => {
+    if (agentManager) agentManager.setRepoRoot(repoRoot);
   });
 
   return agentManager;
