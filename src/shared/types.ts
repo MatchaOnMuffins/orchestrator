@@ -134,12 +134,27 @@ export const IPC = {
   READ_DIR: "fs:read-dir",
   AGENT_RESTORE: "agent:restore",
   GET_CLAUDE_VERSION: "claude:version",
+  GIT_STATUS: "git:status",
+  GIT_COMMIT: "git:commit",
+  GIT_STAGE: "git:stage",
 } as const;
 
 export interface DirEntry {
   name: string;
   path: string;
   isDirectory: boolean;
+}
+
+export interface GitFileStatus {
+  path: string;
+  status: 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked';
+  staged: boolean;
+}
+
+export interface GitStatusResult {
+  branch: string;
+  files: GitFileStatus[];
+  isClean: boolean;
 }
 
 // Persisted state shape
