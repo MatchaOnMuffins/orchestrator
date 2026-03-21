@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { X, Send, Square, GitBranch, GitCommitHorizontal, GitPullRequest, FolderTree, Trash2, Hand, Archive, ArchiveRestore } from "lucide-react";
+import { X, Send, Square, GitBranch, GitCommitHorizontal, GitPullRequest, FolderTree, Trash2, Hand, Archive, ArchiveRestore, ExternalLink } from "lucide-react";
 import { useAgentStore } from "../store/agent-store";
 import ConversationView from "./ConversationView";
 import FileExplorer from "./FileExplorer";
@@ -152,6 +152,16 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           <span className="flex items-center gap-1 text-[11px] text-[#6f609f] font-mono truncate min-w-0">
             <GitBranch size={10} className="flex-shrink-0" /><span className="truncate">{agent.config.branch}</span>
           </span>
+          {agent.prUrl && (
+            <button
+              onClick={() => agent.prUrl && window.orchestrator.openExternal(agent.prUrl)}
+              className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded bg-[#1a2636] text-[#5378ac] hover:bg-[#263a50] hover:text-[#7593bd] transition-colors flex-shrink-0"
+              title={agent.prUrl}
+            >
+              <GitPullRequest size={10} />PR
+              <ExternalLink size={8} />
+            </button>
+          )}
           <div className="flex-1" />
           {worktreePath && (
             <>

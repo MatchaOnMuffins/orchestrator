@@ -20,6 +20,7 @@ export interface OrchestratorAPI {
   gitCommit: (worktreePath: string, message: string) => Promise<void>;
   saveImage: (repoRoot: string, base64: string, mediaType: string) => Promise<string>;
   loadImage: (repoRoot: string, filename: string) => Promise<string | null>;
+  openExternal: (url: string) => void;
   onAgentEvent: (callback: (payload: AgentEventPayload) => void) => () => void;
 }
 
