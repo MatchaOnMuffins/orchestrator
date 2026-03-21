@@ -1,9 +1,10 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { X, Send, Square, GitBranch, GitCommitHorizontal, GitPullRequest, FolderTree, Trash2, Hand, Archive, ArchiveRestore } from "lucide-react";
+import { X, Send, Square, GitBranch, GitCommitHorizontal, GitPullRequest, FolderTree, Trash2, Hand, Archive, ArchiveRestore, ExternalLink } from "lucide-react";
 import { useAgentStore } from "../store/agent-store";
 import ConversationView from "./ConversationView";
 import FileExplorer from "./FileExplorer";
 import CommitBox from "./CommitBox";
+import DeleteModal from "./DeleteModal";
 import type { AgentStatus, ImageAttachment } from "../../shared/types";
 
 const STATUS_TEXT: Record<AgentStatus, string> = {
@@ -43,7 +44,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
   const [input, setInput] = useState("");
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const [showFiles, setShowFiles] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showCommit, setShowCommit] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -152,6 +153,16 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           <span className="flex items-center gap-1 text-[11px] text-[#6f609f] font-mono truncate min-w-0">
             <GitBranch size={10} className="flex-shrink-0" /><span className="truncate">{agent.config.branch}</span>
           </span>
+          {agent.prUrl && (
+            <button
+              onClick={() => agent.prUrl && window.orchestrator.openExternal(agent.prUrl)}
+              className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded bg-[#1a2636] text-[#5378ac] hover:bg-[#263a50] hover:text-[#7593bd] transition-colors flex-shrink-0"
+              title={agent.prUrl}
+            >
+              <GitPullRequest size={10} />PR
+              <ExternalLink size={8} />
+            </button>
+          )}
           <div className="flex-1" />
           {worktreePath && (
             <>
@@ -166,11 +177,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           {!agent.archived && (
             <button data-tutorial="archive-btn" onClick={() => archiveAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors flex-shrink-0" title="Archive"><Archive size={13} /></button>
           )}
-          {confirmingDelete ? (
-            <button onMouseDown={(e) => { e.preventDefault(); setConfirmingDelete(false); deleteAgent(agentId); }} onBlur={() => setConfirmingDelete(false)} autoFocus className="px-1.5 py-0.5 rounded bg-[#4d1933] text-[#ff6699] text-xs font-medium transition-colors flex-shrink-0">Delete?</button>
-          ) : (
-            <button onClick={() => setConfirmingDelete(true)} className="p-1 rounded hover:bg-[#4d1933] text-[#6f609f] hover:text-[#cc6699] transition-colors flex-shrink-0" title="Delete"><Trash2 size={13} /></button>
-          )}
+          <button onClick={() => setShowDeleteModal(true)} className="p-1 rounded hover:bg-[#4d1933] text-[#6f609f] hover:text-[#cc6699] transition-colors flex-shrink-0" title="Delete"><Trash2 size={13} /></button>
           <button onClick={() => unfocusAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors flex-shrink-0"><X size={14} /></button>
         </div>
         <div className="flex items-center gap-2 mt-0.5 min-w-0">
@@ -224,7 +231,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
               <ArchiveRestore size={12} />Restore
             </button>
             <button
-              onClick={() => deleteAgent(agentId)}
+              onClick={() => setShowDeleteModal(true)}
               className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium rounded-md bg-[#4d1933] text-[#ff6699] hover:bg-[#662244] transition-colors"
             >
               <Trash2 size={12} />Delete
@@ -250,6 +257,13 @@ export default function AgentPane({ agentId }: { agentId: string }) {
             </button>
           </form>
         </div>
+      )}
+      {showDeleteModal && (
+        <DeleteModal
+          agentName={agent.config.name}
+          onConfirm={() => { setShowDeleteModal(false); deleteAgent(agentId); }}
+          onCancel={() => setShowDeleteModal(false)}
+        />
       )}
     </div>
   );
