@@ -218,5 +218,76 @@ export function setupIpcHandlers(getWindow: () => BrowserWindow | null): AgentMa
     shell.openExternal(url);
   });
 
+  // Handoff: open worktree in editor
+  ipcMain.handle(IPC.OPEN_IN_EDITOR, (_event, worktreePath: string, editor: string): string | null => {
+    const systemOpen = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
+    const cmds: Record<string, string> = {
+      system: systemOpen,
+      code: 'code',
+      zed: 'zed',
+      cursor: 'cursor',
+    };
+    const cmd = cmds[editor] ?? systemOpen;
+    try {
+      require('child_process').execFileSync(cmd, [worktreePath], { stdio: 'ignore' });
+      return null;
+    } catch (err: any) {
+      return `Failed to open editor "${cmd}": ${err.message ?? 'command not found'}`;
+    }
+  });
+
+  // Handoff: open worktree in terminal
+  ipcMain.handle(IPC.OPEN_IN_TERMINAL, (_event, worktreePath: string, terminal: string): string | null => {
+    try {
+      const escaped = worktreePath.replace(/'/g, "'\\''");
+
+      if (process.platform === 'darwin') {
+        // Map terminal setting to macOS app names
+        const appNames: Record<string, string> = {
+          system: 'Terminal',
+          terminal: 'Terminal',
+          iterm: 'iTerm',
+          warp: 'Warp',
+          alacritty: 'Alacritty',
+          kitty: 'kitty',
+        };
+        const app = appNames[terminal] ?? 'Terminal';
+
+        if (app === 'iTerm') {
+          require('child_process').execFileSync('osascript', [
+            '-e', `tell application "iTerm" to create window with default profile command "cd '${escaped}' && exec $SHELL"`,
+            '-e', `tell application "iTerm" to activate`,
+          ], { stdio: 'ignore' });
+        } else {
+          require('child_process').execFileSync('osascript', [
+            '-e', `tell application "${app}" to do script "cd '${escaped}'"`,
+            '-e', `tell application "${app}" to activate`,
+          ], { stdio: 'ignore' });
+        }
+      } else if (process.platform === 'win32') {
+        require('child_process').spawn('cmd.exe', ['/c', 'start', 'cmd.exe', '/k', `cd /d "${worktreePath}"`], {
+          detached: true,
+          stdio: 'ignore',
+        }).unref();
+      } else {
+        // Linux
+        const cmds: Record<string, string> = {
+          system: 'x-terminal-emulator',
+          alacritty: 'alacritty',
+          kitty: 'kitty',
+        };
+        const cmd = cmds[terminal] ?? 'x-terminal-emulator';
+        require('child_process').spawn(cmd, [], {
+          cwd: worktreePath,
+          detached: true,
+          stdio: 'ignore',
+        }).unref();
+      }
+      return null;
+    } catch (err: any) {
+      return `Failed to open terminal: ${err.message ?? 'unknown error'}`;
+    }
+  });
+
   return agentManager;
 }

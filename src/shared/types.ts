@@ -141,6 +141,9 @@ export interface AppSettings {
   maxPanes: number;
   modelOverride: string;
   autoResume: boolean;
+  showCommitBox: boolean;
+  defaultEditor: 'system' | 'code' | 'zed' | 'cursor';
+  defaultTerminal: 'system' | 'iterm' | 'warp' | 'alacritty' | 'kitty' | 'terminal';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -148,6 +151,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maxPanes: 9,
   modelOverride: '',
   autoResume: true,
+  showCommitBox: false,
+  defaultEditor: 'system',
+  defaultTerminal: 'system',
 };
 
 // IPC channel names
@@ -174,7 +180,32 @@ export const IPC = {
   IMAGE_SAVE: "image:save",
   IMAGE_LOAD: "image:load",
   OPEN_EXTERNAL: "shell:open-external",
+  OPEN_IN_EDITOR: "handoff:open-editor",
+  OPEN_IN_TERMINAL: "handoff:open-terminal",
 } as const;
+
+/**
+ * Normalize an absolute worktree file path to a repo-relative path.
+ * Strips the worktree prefix (e.g. /repo/.worktrees/branch-name/src/foo.ts → src/foo.ts).
+ * Falls back to stripping via regex if repoRoot isn't provided.
+ */
+export function normalizeWorktreePath(filePath: string, repoRoot?: string): string {
+  if (repoRoot) {
+    const worktreePrefix = repoRoot + '/.worktrees/';
+    if (filePath.startsWith(worktreePrefix)) {
+      // Strip repoRoot/.worktrees/<branch>/ prefix
+      const afterWorktrees = filePath.slice(worktreePrefix.length);
+      const slashIdx = afterWorktrees.indexOf('/');
+      return slashIdx >= 0 ? afterWorktrees.slice(slashIdx + 1) : afterWorktrees;
+    }
+    // Also handle paths relative to repoRoot directly
+    if (filePath.startsWith(repoRoot + '/')) {
+      return filePath.slice(repoRoot.length + 1);
+    }
+  }
+  // Fallback: strip via pattern
+  return filePath.replace(/^.*?\/\.worktrees\/[^/]+\//, '');
+}
 
 export interface DirEntry {
   name: string;
