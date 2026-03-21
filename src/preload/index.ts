@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry, AppSettings, GitStatusResult } from '../shared/types';
+import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry, AppSettings, GitStatusResult, SessionState } from '../shared/types';
 
 contextBridge.exposeInMainWorld('orchestrator', {
   spawnAgent: (payload: SpawnAgentPayload): Promise<string> =>
@@ -68,6 +68,12 @@ contextBridge.exposeInMainWorld('orchestrator', {
 
   openInTerminal: (worktreePath: string, terminal: string): Promise<string | null> =>
     ipcRenderer.invoke('handoff:open-terminal', worktreePath, terminal),
+
+  getSessionState: (): Promise<SessionState> =>
+    ipcRenderer.invoke('session:state'),
+
+  setSessionRepo: (repoRoot: string): Promise<void> =>
+    ipcRenderer.invoke('session:set-repo', repoRoot),
 
   onAgentEvent: (callback: (payload: AgentEventPayload) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: AgentEventPayload) =>

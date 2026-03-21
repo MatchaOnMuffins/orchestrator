@@ -92,6 +92,14 @@ export default function App() {
 
   useEffect(() => { loadSettings(); }, [loadSettings]);
 
+  // On mount, try to reconnect to an existing main process session (handles Cmd+R refresh)
+  const reconnectSession = useAgentStore((s) => s.reconnectSession);
+  useEffect(() => {
+    if (!repoRoot) {
+      reconnectSession();
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const totalCost = useMemo(
     () => Object.values(agents).reduce((sum, a) => sum + a.costUsd, 0),
     [agents],

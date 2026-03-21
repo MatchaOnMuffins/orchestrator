@@ -1,4 +1,4 @@
-import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry, AppSettings, GitStatusResult } from '../shared/types';
+import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry, AppSettings, GitStatusResult, SessionState } from '../shared/types';
 
 export interface OrchestratorAPI {
   spawnAgent: (payload: SpawnAgentPayload) => Promise<string>;
@@ -23,6 +23,8 @@ export interface OrchestratorAPI {
   openExternal: (url: string) => void;
   openInEditor: (worktreePath: string, editor: string) => Promise<string | null>;
   openInTerminal: (worktreePath: string, terminal: string) => Promise<string | null>;
+  getSessionState: () => Promise<SessionState>;
+  setSessionRepo: (repoRoot: string) => Promise<void>;
   onAgentEvent: (callback: (payload: AgentEventPayload) => void) => () => void;
 }
 

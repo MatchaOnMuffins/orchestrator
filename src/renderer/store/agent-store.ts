@@ -9,6 +9,7 @@ import type {
   AppSettings,
   PaneNode,
   LayoutPreset,
+  SessionState,
 } from '../../shared/types';
 import { AGENT_COLORS, DEFAULT_SETTINGS } from '../../shared/types';
 import { insertLeaf, removeLeaf, replaceAgentId, updateRatio, buildLayout, nextPreset } from './pane-layout';
@@ -109,6 +110,7 @@ export interface AgentStore {
   // Actions
   setRepoRoot: (path: string) => void;
   closeProject: () => void;                                    // abort all agents, return to picker
+  reconnectSession: () => Promise<boolean>;                    // reconnect to main process after refresh
   createAgent: () => void;                                     // empty pane, no worktree
   sendMessage: (agentId: string, message: string, images?: import('../../shared/types').ImageAttachment[]) => void;
   interruptAgent: (agentId: string) => void;                   // SIGINT — stop turn, stay alive
@@ -142,6 +144,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   setRepoRoot: async (repoPath) => {
     set({ repoRoot: repoPath });
+
+    // Tell main process about the repo root so it survives renderer refreshes
+    window.orchestrator.setSessionRepo(repoPath).catch(() => {});
 
     // Ensure settings are loaded before checking autoResume
     const settings = await window.orchestrator.loadSettings();
@@ -246,6 +251,91 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       tutorialStep: 'welcome' as TutorialStep,
       tutorialDismissed: false,
     });
+  },
+
+  reconnectSession: async () => {
+    const session = await window.orchestrator.getSessionState();
+    if (!session.repoRoot || session.agents.length === 0) {
+      // No live session in main — if we at least know the repo, set it (triggers normal restore)
+      if (session.repoRoot) {
+        get().setRepoRoot(session.repoRoot);
+        return true;
+      }
+      return false;
+    }
+
+    const repoRoot = session.repoRoot;
+    const settings = await window.orchestrator.loadSettings();
+    set({ repoRoot, settings });
+
+    // Load persisted state for renderer-only fields (archived, prUrl, images)
+    const saved = await window.orchestrator.loadState(repoRoot);
+    const savedByBranch = new Map<string, PersistedAgentState>();
+    if (saved?.agents) {
+      for (const a of saved.agents) savedByBranch.set(a.branch, a);
+    }
+
+    // Load tutorial state
+    if (saved?.tutorialDismissed || (saved?.agents?.length ?? 0) > 0) {
+      set({ tutorialDismissed: true, tutorialStep: 'done' as TutorialStep });
+    }
+
+    const restoredAgents: Record<string, AgentState> = {};
+    const focusedIds: string[] = [];
+
+    for (const liveAgent of session.agents) {
+      const persisted = savedByBranch.get(liveAgent.config.branch);
+
+      // Use live conversation from main (has the latest state), but fall back to
+      // persisted if main has none (e.g. agent was restored but hasn't been messaged yet)
+      let conversation = liveAgent.conversation.length > 0
+        ? liveAgent.conversation
+        : (persisted?.conversation ?? []);
+
+      // Reload image base64 data from disk
+      for (const msg of conversation) {
+        if (!msg.images) continue;
+        for (const img of msg.images) {
+          if (img.filePath && !img.base64) {
+            try {
+              const data = await window.orchestrator.loadImage(repoRoot, img.filePath);
+              if (data) img.base64 = data;
+            } catch { /* image file missing */ }
+          }
+        }
+      }
+
+      restoredAgents[liveAgent.id] = {
+        config: liveAgent.config,
+        status: liveAgent.status,
+        conversation,
+        currentToolCall: null,
+        filesModified: liveAgent.filesModified,
+        tokensUsed: liveAgent.tokens,
+        costUsd: liveAgent.costUsd,
+        sessionId: liveAgent.sessionId ?? undefined,
+        lastActivity: Date.now(),
+        archived: persisted?.archived ?? false,
+        prUrl: persisted?.prUrl ?? undefined,
+      };
+
+      const isArchived = persisted?.archived ?? false;
+      if (!isArchived && focusedIds.length < settings.maxPanes) {
+        focusedIds.push(liveAgent.id);
+      }
+
+      colorIndex++;
+    }
+
+    if (Object.keys(restoredAgents).length > 0) {
+      set({
+        agents: restoredAgents,
+        focusedAgentIds: focusedIds,
+        paneLayout: buildLayout(focusedIds, get().currentPreset),
+      });
+    }
+
+    return true;
   },
 
   createAgent: () => {

@@ -15,6 +15,8 @@ import {
   SpawnAgentPayload,
   AppSettings,
   DEFAULT_SETTINGS,
+  SessionState,
+  SessionAgentState,
 } from '../shared/types';
 
 // ---------------------------------------------------------------------------
@@ -132,6 +134,7 @@ export class AgentManager {
   private agents = new Map<string, AgentEntry>();
   private emitEvent: (agentId: string, event: AgentUIEvent) => void;
   private settings: AppSettings = { ...DEFAULT_SETTINGS };
+  private repoRoot: string | null = null;
 
   constructor(emitEvent: (agentId: string, event: AgentUIEvent) => void) {
     this.emitEvent = emitEvent;
@@ -141,11 +144,33 @@ export class AgentManager {
     this.settings = settings;
   }
 
+  setRepoRoot(path: string): void {
+    this.repoRoot = path;
+  }
+
+  getSessionState(): SessionState {
+    const agents: SessionAgentState[] = [];
+    for (const [id, entry] of this.agents) {
+      agents.push({
+        id,
+        config: entry.config,
+        status: entry.status,
+        conversation: entry.conversation,
+        filesModified: Array.from(entry.filesModified),
+        tokens: { ...entry.tokens },
+        costUsd: entry.costUsd,
+        sessionId: entry.sessionId,
+      });
+    }
+    return { repoRoot: this.repoRoot, agents };
+  }
+
   // -----------------------------------------------------------------------
   // Public API
   // -----------------------------------------------------------------------
 
   spawnAgent(payload: SpawnAgentPayload): string {
+    if (!this.repoRoot) this.repoRoot = payload.repoRoot;
     const id = randomUUID();
     const slugName = payload.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const branchName = `orchestrator/${slugName}-${id.slice(0, 8)}`;
@@ -224,6 +249,7 @@ export class AgentManager {
     sessionId: string | null;
     repoRoot: string;
   }): string | null {
+    if (!this.repoRoot) this.repoRoot = payload.repoRoot;
     const worktreePath = path.join(payload.repoRoot, '.worktrees', payload.branch);
     if (!fs.existsSync(worktreePath)) return null;
 
