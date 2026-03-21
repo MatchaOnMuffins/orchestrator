@@ -94,6 +94,7 @@ export default function AgentStrip() {
   const focusAgent = useAgentStore((s) => s.focusAgent);
   const unarchiveAgent = useAgentStore((s) => s.unarchiveAgent);
   const deleteAgent = useAgentStore((s) => s.deleteAgent);
+  const unfocusAgent = useAgentStore((s) => s.unfocusAgent);
 
   const [archiveOpen, setArchiveOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -148,7 +149,12 @@ export default function AgentStrip() {
                 return (
                   <div
                     key={agent.config.id}
-                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[#2c2640] transition-colors group"
+                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-[#2c2640] transition-colors group cursor-pointer"
+                    onClick={() => {
+                      const isFocused = focusedAgentIds.includes(agent.config.id);
+                      if (isFocused) { unfocusAgent(agent.config.id); } else { focusAgent(agent.config.id); }
+                      setArchiveOpen(false);
+                    }}
                   >
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
@@ -161,7 +167,7 @@ export default function AgentStrip() {
                       {STATUS_LABEL[agent.status]}
                     </span>
                     <button
-                      onClick={() => { unarchiveAgent(agent.config.id); setArchiveOpen(false); }}
+                      onClick={(e) => { e.stopPropagation(); unarchiveAgent(agent.config.id); setArchiveOpen(false); }}
                       className="text-[10px] px-1.5 py-0.5 rounded bg-[#2c2640] text-[#8b80b3] hover:bg-[#423960] hover:text-[#c5bfd9] transition-colors opacity-0 group-hover:opacity-100 shrink-0"
                     >
                       Restore
