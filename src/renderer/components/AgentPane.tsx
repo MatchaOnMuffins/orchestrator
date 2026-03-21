@@ -1,8 +1,9 @@
-import React, { useState, useCallback } from "react";
-import { X, Send, Square, GitBranch, FolderTree, Trash2, Hand } from "lucide-react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
+import { X, Send, Square, GitBranch, GitCommitHorizontal, FolderTree, Trash2, Hand } from "lucide-react";
 import { useAgentStore } from "../store/agent-store";
 import ConversationView from "./ConversationView";
 import FileExplorer from "./FileExplorer";
+import CommitBox from "./CommitBox";
 import type { AgentStatus } from "../../shared/types";
 
 const STATUS_TEXT: Record<AgentStatus, string> = {
@@ -24,10 +25,29 @@ export default function AgentPane({ agentId }: { agentId: string }) {
   const [input, setInput] = useState("");
   const [showFiles, setShowFiles] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [showCommit, setShowCommit] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = Math.min(ta.scrollHeight, 150) + "px";
+  }, [input]);
 
   const isUninitialized = !agent?.config.branch;
   const isDisabled = !agent || (!isUninitialized && DISABLED_STATUSES.includes(agent.status));
   const canAbort = !!agent && !isUninitialized && !["completed","error","aborted","idle"].includes(agent.status);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      const t = input.trim();
+      if (!t || isDisabled) return;
+      sendMessage(agentId, t);
+      setInput("");
+    }
+  }, [agentId, input, isDisabled, sendMessage]);
 
   const handleSubmit = useCallback((e: React.FormEvent) => {
     e.preventDefault();
@@ -59,9 +79,9 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           <p className="text-sm text-[#404059]">Give this agent a task to get started</p>
         </div>
         <div className="flex-shrink-0 border-t border-[#2c2640] px-3 py-2">
-          <form onSubmit={handleSubmit} className="flex items-center gap-2">
-            <input type="text" value={input} onChange={(e) => setInput(e.target.value)} placeholder="What should this agent do?" autoFocus
-              className="flex-1 min-w-0 bg-[#2c2640] text-[#f1eff5] text-sm rounded-md px-3 py-1.5 border border-[#404059] placeholder-[#6f609f] focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc]" />
+          <form onSubmit={handleSubmit} className="flex items-end gap-2">
+            <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} placeholder="What should this agent do?" autoFocus rows={1}
+              className="flex-1 min-w-0 bg-[#2c2640] text-[#f1eff5] text-sm rounded-md px-3 py-1.5 border border-[#404059] placeholder-[#6f609f] focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc] resize-none overflow-y-auto" />
             <button type="submit" disabled={!input.trim()}
               className="flex items-center justify-center w-8 h-8 rounded-md bg-[#009999] hover:bg-[#00cccc] text-[#0f0d16] disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0">
               <Send size={14} />
@@ -84,9 +104,14 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           </span>
           <div className="flex-1" />
           {worktreePath && (
-            <button onClick={() => setShowFiles(v => !v)}
-              className={`p-1 rounded transition-colors flex-shrink-0 ${showFiles ? "bg-[#006666] text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
-              title="Toggle file explorer"><FolderTree size={13} /></button>
+            <>
+              <button onClick={() => setShowFiles(v => !v)}
+                className={`p-1 rounded transition-colors flex-shrink-0 ${showFiles ? "bg-[#006666] text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
+                title="Toggle file explorer"><FolderTree size={13} /></button>
+              <button onClick={() => setShowCommit(v => !v)}
+                className={`p-1 rounded transition-colors flex-shrink-0 ${showCommit ? "bg-[#006666] text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
+                title="Toggle commit panel"><GitCommitHorizontal size={13} /></button>
+            </>
           )}
           {confirmingDelete ? (
             <button onMouseDown={(e) => { e.preventDefault(); setConfirmingDelete(false); deleteAgent(agentId); }} onBlur={() => setConfirmingDelete(false)} autoFocus className="px-1.5 py-0.5 rounded bg-[#4d1933] text-[#ff6699] text-xs font-medium transition-colors flex-shrink-0">Delete?</button>
@@ -128,13 +153,18 @@ export default function AgentPane({ agentId }: { agentId: string }) {
             <FileExplorer repoRoot={worktreePath} />
           </div>
         )}
+        {showCommit && worktreePath && (
+          <div className="w-56 shrink-0 border-l border-[#2c2640] bg-[#0f0d16] overflow-hidden flex flex-col">
+            <CommitBox worktreePath={worktreePath} />
+          </div>
+        )}
       </div>
 
       <div className="flex-shrink-0 border-t border-[#2c2640] px-3 py-2">
-        <form onSubmit={handleSubmit} className="flex items-center gap-2">
-          <input type="text" value={input} onChange={(e) => setInput(e.target.value)}
-            placeholder={isDisabled ? `Agent is ${agent.status}` : "Send a message..."} disabled={isDisabled}
-            className="flex-1 min-w-0 bg-[#2c2640] text-[#f1eff5] text-sm rounded-md px-3 py-1.5 border border-[#404059] placeholder-[#6f609f] focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc] disabled:opacity-40 disabled:cursor-not-allowed" />
+        <form onSubmit={handleSubmit} className="flex items-end gap-2">
+          <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown}
+            placeholder={isDisabled ? `Agent is ${agent.status}` : "Send a message..."} disabled={isDisabled} rows={1}
+            className="flex-1 min-w-0 bg-[#2c2640] text-[#f1eff5] text-sm rounded-md px-3 py-1.5 border border-[#404059] placeholder-[#6f609f] focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc] disabled:opacity-40 disabled:cursor-not-allowed resize-none overflow-y-auto" />
           <button type="submit" disabled={isDisabled || !input.trim()}
             className="flex items-center justify-center w-8 h-8 rounded-md bg-[#009999] hover:bg-[#00cccc] text-[#0f0d16] disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex-shrink-0">
             <Send size={14} />
