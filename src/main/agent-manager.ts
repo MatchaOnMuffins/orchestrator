@@ -531,8 +531,9 @@ export class AgentManager {
     const content = msg.message.content;
 
     if (msg.message.usage) {
-      entry.tokens.input += msg.message.usage.input_tokens;
-      entry.tokens.output += msg.message.usage.output_tokens;
+      const u = msg.message.usage;
+      entry.tokens.input += u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
+      entry.tokens.output += u.output_tokens;
       this.emitEvent(agentId, {
         type: 'cost_update',
         costUsd: entry.costUsd,
@@ -592,13 +593,14 @@ export class AgentManager {
 
     entry.interrupting = false;
     entry.costUsd = msg.total_cost_usd;
-    entry.tokens.input = msg.usage.input_tokens;
-    entry.tokens.output = msg.usage.output_tokens;
+    const ru = msg.usage;
+    entry.tokens.input = ru.input_tokens + (ru.cache_creation_input_tokens ?? 0) + (ru.cache_read_input_tokens ?? 0);
+    entry.tokens.output = ru.output_tokens;
 
     this.emitEvent(agentId, {
       type: 'cost_update',
       costUsd: msg.total_cost_usd,
-      tokens: { input: msg.usage.input_tokens, output: msg.usage.output_tokens },
+      tokens: { input: entry.tokens.input, output: entry.tokens.output },
     });
 
     // "result" means the current turn is done.

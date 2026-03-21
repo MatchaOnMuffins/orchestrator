@@ -9,6 +9,8 @@ import FileActivity from './components/FileActivity';
 import SettingsModal from './components/SettingsModal';
 import TutorialOverlay from './components/TutorialOverlay';
 
+function fmtTok(n: number): string { return n < 1000 ? String(n) : n < 1e6 ? `${(n/1000).toFixed(1)}k` : `${(n/1e6).toFixed(2)}M`; }
+
 function ProjectPicker() {
   const setRepoRoot = useAgentStore((s) => s.setRepoRoot);
   const [error, setError] = useState<string | null>(null);
@@ -100,8 +102,15 @@ export default function App() {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const totalCost = useMemo(
-    () => Object.values(agents).reduce((sum, a) => sum + a.costUsd, 0),
+  const { totalCost, totalInput, totalOutput } = useMemo(
+    () => Object.values(agents).reduce(
+      (acc, a) => ({
+        totalCost: acc.totalCost + a.costUsd,
+        totalInput: acc.totalInput + a.tokensUsed.input,
+        totalOutput: acc.totalOutput + a.tokensUsed.output,
+      }),
+      { totalCost: 0, totalInput: 0, totalOutput: 0 },
+    ),
     [agents],
   );
 
@@ -134,7 +143,7 @@ export default function App() {
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           {totalCost > 0 && (
-            <span className="text-[11px] text-[#6f609f]">${totalCost.toFixed(2)}</span>
+            <span className="text-[11px] text-[#6f609f]">${totalCost.toFixed(2)} · in:{fmtTok(totalInput)} out:{fmtTok(totalOutput)}</span>
           )}
           {focusedCount >= 2 && (
             <button
