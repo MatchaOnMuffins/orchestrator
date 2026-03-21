@@ -1,7 +1,8 @@
 import { ipcMain, BrowserWindow, dialog, app } from 'electron';
+import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { IPC, SpawnAgentPayload, PersistedState, DirEntry, AppSettings, DEFAULT_SETTINGS } from '../shared/types';
+import { IPC, SpawnAgentPayload, PersistedState, DirEntry, AppSettings, DEFAULT_SETTINGS, GitStatusResult, GitFileStatus } from '../shared/types';
 import { AgentManager, AgentUIEvent } from './agent-manager';
 
 let agentManager: AgentManager | null = null;
@@ -150,6 +151,50 @@ export function setupIpcHandlers(getWindow: () => BrowserWindow | null): AgentMa
 
   // Load initial settings into agent manager
   agentManager.updateSettings(loadGlobalSettings());
+
+  ipcMain.handle(IPC.GIT_STATUS, (_event, worktreePath: string): GitStatusResult => {
+    const branch = execSync('git rev-parse --abbrev-ref HEAD', { cwd: worktreePath, encoding: 'utf-8' }).trim();
+    const porcelain = execSync('git status --porcelain', { cwd: worktreePath, encoding: 'utf-8' });
+
+    const files: GitFileStatus[] = [];
+    for (const line of porcelain.split('\n')) {
+      if (!line) continue;
+      const index = line[0];
+      const work = line[1];
+      const filePath = line.slice(3);
+
+      // Staged changes
+      if (index !== ' ' && index !== '?') {
+        files.push({
+          path: filePath,
+          staged: true,
+          status: index === 'A' ? 'added' : index === 'D' ? 'deleted' : index === 'R' ? 'renamed' : 'modified',
+        });
+      }
+      // Unstaged/untracked changes
+      if (work === '?' || (work !== ' ' && work !== undefined)) {
+        files.push({
+          path: filePath,
+          staged: false,
+          status: work === '?' ? 'untracked' : work === 'D' ? 'deleted' : work === 'A' ? 'added' : 'modified',
+        });
+      }
+    }
+
+    return { branch, files, isClean: files.length === 0 };
+  });
+
+  ipcMain.handle(IPC.GIT_STAGE, (_event, worktreePath: string, filePath: string, stage: boolean): void => {
+    if (stage) {
+      execSync(`git add -- ${JSON.stringify(filePath)}`, { cwd: worktreePath });
+    } else {
+      execSync(`git reset HEAD -- ${JSON.stringify(filePath)}`, { cwd: worktreePath });
+    }
+  });
+
+  ipcMain.handle(IPC.GIT_COMMIT, (_event, worktreePath: string, message: string): void => {
+    execSync(`git commit -m ${JSON.stringify(message)}`, { cwd: worktreePath });
+  });
 
   return agentManager;
 }

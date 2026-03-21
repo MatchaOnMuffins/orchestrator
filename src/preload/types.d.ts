@@ -1,4 +1,4 @@
-import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry, AppSettings } from '../shared/types';
+import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry, AppSettings, GitStatusResult } from '../shared/types';
 
 export interface OrchestratorAPI {
   spawnAgent: (payload: SpawnAgentPayload) => Promise<string>;
@@ -15,6 +15,9 @@ export interface OrchestratorAPI {
   readDir: (dirPath: string) => Promise<DirEntry[]>;
   loadSettings: () => Promise<AppSettings>;
   saveSettings: (settings: AppSettings) => Promise<void>;
+  gitStatus: (worktreePath: string) => Promise<GitStatusResult>;
+  gitStage: (worktreePath: string, filePath: string, stage: boolean) => Promise<void>;
+  gitCommit: (worktreePath: string, message: string) => Promise<void>;
   onAgentEvent: (callback: (payload: AgentEventPayload) => void) => () => void;
 }
 
