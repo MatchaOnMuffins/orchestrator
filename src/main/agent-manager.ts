@@ -592,9 +592,19 @@ export class AgentManager {
       (input.filePath as string | undefined) ??
       (input.file as string | undefined);
 
-    if (filePath && !entry.filesModified.has(filePath)) {
-      entry.filesModified.add(filePath);
-      this.emitEvent(entry.config.id, { type: 'file_modified', filePath });
+    if (filePath) {
+      // Normalize to repo-relative path so cross-agent comparison works
+      const worktreePrefix = `${entry.config.repoRoot}/.worktrees/${entry.config.branch}/`;
+      const relative = filePath.startsWith(worktreePrefix)
+        ? filePath.slice(worktreePrefix.length)
+        : filePath.startsWith(entry.config.repoRoot + '/')
+          ? filePath.slice(entry.config.repoRoot.length + 1)
+          : filePath;
+
+      if (!entry.filesModified.has(relative)) {
+        entry.filesModified.add(relative);
+        this.emitEvent(entry.config.id, { type: 'file_modified', filePath: relative });
+      }
     }
   }
 }

@@ -1,51 +1,184 @@
-import React, { useMemo } from 'react';
-import { AlertTriangle, FileText, X } from 'lucide-react';
-import { normalizeWorktreePath } from '../../shared/types';
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, ChevronRight, ChevronDown, File, Folder, FolderOpen, X } from 'lucide-react';
 import { useAgentStore } from '../store/agent-store';
 
-interface FileEntry {
-  /** Relative file path */
-  path: string;
-  /** Agent IDs that modified this file */
+/** A node in the file tree — either a directory or a file with agent info. */
+interface TreeNode {
+  name: string;
+  /** Agent IDs that modified this file (empty for directories) */
   agentIds: string[];
-  /** Whether 2+ agents modified this file (conflict risk) */
+  /** Whether 2+ agents modified this file */
   isOverlap: boolean;
+  /** Whether this subtree contains any overlaps */
+  hasOverlapDescendant: boolean;
+  children: Map<string, TreeNode>;
+}
+
+function buildTree(
+  fileMap: Map<string, Set<string>>,
+): { root: TreeNode; overlapCount: number } {
+  const root: TreeNode = { name: '', agentIds: [], isOverlap: false, hasOverlapDescendant: false, children: new Map() };
+  let overlapCount = 0;
+
+  for (const [path, agentIds] of fileMap) {
+    const parts = path.split('/');
+    let current = root;
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (!current.children.has(part)) {
+        current.children.set(part, {
+          name: part,
+          agentIds: [],
+          isOverlap: false,
+          hasOverlapDescendant: false,
+          children: new Map(),
+        });
+      }
+      current = current.children.get(part)!;
+
+      // Last segment = file leaf
+      if (i === parts.length - 1) {
+        current.agentIds = Array.from(agentIds);
+        current.isOverlap = agentIds.size > 1;
+        if (current.isOverlap) overlapCount++;
+      }
+    }
+  }
+
+  // Propagate hasOverlapDescendant up the tree
+  function markOverlaps(node: TreeNode): boolean {
+    let has = node.isOverlap;
+    for (const child of node.children.values()) {
+      if (markOverlaps(child)) has = true;
+    }
+    node.hasOverlapDescendant = has;
+    return has;
+  }
+  markOverlaps(root);
+
+  return { root, overlapCount };
+}
+
+function TreeNodeRow({
+  node,
+  depth,
+  isDir,
+  agentColorMap,
+}: {
+  node: TreeNode;
+  depth: number;
+  isDir: boolean;
+  agentColorMap: Map<string, { color: string; name: string }>;
+}) {
+  // Auto-expand directories that contain overlaps, collapse others
+  const [expanded, setExpanded] = useState(node.hasOverlapDescendant);
+  const paddingLeft = 8 + depth * 14;
+
+  // Sort children: directories first, then files. Overlaps first within each group.
+  const sortedChildren = useMemo(() => {
+    const entries = Array.from(node.children.values());
+    return entries.sort((a, b) => {
+      const aIsDir = a.children.size > 0;
+      const bIsDir = b.children.size > 0;
+      if (aIsDir !== bIsDir) return aIsDir ? -1 : 1;
+      const aOverlap = a.isOverlap || a.hasOverlapDescendant;
+      const bOverlap = b.isOverlap || b.hasOverlapDescendant;
+      if (aOverlap !== bOverlap) return aOverlap ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [node.children]);
+
+  if (!isDir) {
+    // File leaf
+    return (
+      <div
+        className={`flex items-center gap-1 py-[2px] pr-2 text-[11px] ${node.isOverlap ? 'bg-[#4d3300]/10' : ''}`}
+        style={{ paddingLeft }}
+      >
+        <span className="w-3 shrink-0" />
+        {node.isOverlap ? (
+          <AlertTriangle size={11} className="shrink-0 text-[#ffaa00]" />
+        ) : (
+          <File size={11} className="shrink-0 text-[#6f609f]" />
+        )}
+        <span className={`truncate ${node.isOverlap ? 'text-[#ffaa00] font-medium' : 'text-[#c5bfd9]'}`}>
+          {node.name}
+        </span>
+        {/* Agent color dots */}
+        <div className="flex items-center gap-0.5 ml-auto shrink-0">
+          {node.agentIds.map((id) => {
+            const info = agentColorMap.get(id);
+            if (!info) return null;
+            return (
+              <span
+                key={id}
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: info.color }}
+                title={info.name}
+              />
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // Directory
+  return (
+    <>
+      <button
+        onClick={() => setExpanded((v) => !v)}
+        className="flex items-center gap-1 w-full text-left py-[2px] pr-2 hover:bg-[#2c2640]/50 transition-colors text-[11px] text-[#8b80b3]"
+        style={{ paddingLeft }}
+      >
+        {expanded ? (
+          <ChevronDown size={11} className="shrink-0 text-[#404059]" />
+        ) : (
+          <ChevronRight size={11} className="shrink-0 text-[#404059]" />
+        )}
+        {expanded ? (
+          <FolderOpen size={11} className={`shrink-0 ${node.hasOverlapDescendant ? 'text-[#ffaa00]' : 'text-[#6f609f]'}`} />
+        ) : (
+          <Folder size={11} className={`shrink-0 ${node.hasOverlapDescendant ? 'text-[#ffaa00]' : 'text-[#6f609f]'}`} />
+        )}
+        <span className="truncate">{node.name}</span>
+        {node.hasOverlapDescendant && !expanded && (
+          <AlertTriangle size={8} className="shrink-0 text-[#ffaa00] ml-auto" />
+        )}
+      </button>
+      {expanded &&
+        sortedChildren.map((child) => (
+          <TreeNodeRow
+            key={child.name}
+            node={child}
+            depth={depth + 1}
+            isDir={child.children.size > 0}
+            agentColorMap={agentColorMap}
+          />
+        ))}
+    </>
+  );
 }
 
 export default function FileActivity({ onClose }: { onClose: () => void }) {
   const agents = useAgentStore((s) => s.agents);
-  const repoRoot = useAgentStore((s) => s.repoRoot);
 
-  const { files, overlapCount } = useMemo(() => {
+  const { root, overlapCount, fileCount, agentCount } = useMemo(() => {
     const fileMap = new Map<string, Set<string>>();
 
+    let agentsTouching = 0;
     for (const agent of Object.values(agents)) {
-      if (agent.archived) continue;
+      if (agent.archived || agent.filesModified.length === 0) continue;
+      agentsTouching++;
       for (const filePath of agent.filesModified) {
-        const relative = normalizeWorktreePath(filePath, repoRoot ?? undefined);
-        if (!relative) continue;
-        if (!fileMap.has(relative)) fileMap.set(relative, new Set());
-        fileMap.get(relative)!.add(agent.config.id);
+        if (!fileMap.has(filePath)) fileMap.set(filePath, new Set());
+        fileMap.get(filePath)!.add(agent.config.id);
       }
     }
 
-    const files: FileEntry[] = [];
-    let overlapCount = 0;
-
-    for (const [path, agentIds] of fileMap) {
-      const isOverlap = agentIds.size > 1;
-      if (isOverlap) overlapCount++;
-      files.push({ path, agentIds: Array.from(agentIds), isOverlap });
-    }
-
-    // Sort: overlaps first, then alphabetical
-    files.sort((a, b) => {
-      if (a.isOverlap !== b.isOverlap) return a.isOverlap ? -1 : 1;
-      return a.path.localeCompare(b.path);
-    });
-
-    return { files, overlapCount };
-  }, [agents, repoRoot]);
+    const { root, overlapCount } = buildTree(fileMap);
+    return { root, overlapCount, fileCount: fileMap.size, agentCount: agentsTouching };
+  }, [agents]);
 
   const agentColorMap = useMemo(() => {
     const map = new Map<string, { color: string; name: string }>();
@@ -54,6 +187,20 @@ export default function FileActivity({ onClose }: { onClose: () => void }) {
     }
     return map;
   }, [agents]);
+
+  // Sort top-level children
+  const sortedTopLevel = useMemo(() => {
+    const entries = Array.from(root.children.values());
+    return entries.sort((a, b) => {
+      const aIsDir = a.children.size > 0;
+      const bIsDir = b.children.size > 0;
+      if (aIsDir !== bIsDir) return aIsDir ? -1 : 1;
+      const aOverlap = a.isOverlap || a.hasOverlapDescendant;
+      const bOverlap = b.isOverlap || b.hasOverlapDescendant;
+      if (aOverlap !== bOverlap) return aOverlap ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [root]);
 
   return (
     <div className="w-64 shrink-0 border-l border-[#2c2640] bg-[#0f0d16] flex flex-col h-full overflow-hidden">
@@ -66,7 +213,7 @@ export default function FileActivity({ onClose }: { onClose: () => void }) {
           {overlapCount > 0 && (
             <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#4d3300] text-[#ffaa00]">
               <AlertTriangle size={9} />
-              {overlapCount} overlap{overlapCount > 1 ? 's' : ''}
+              {overlapCount}
             </span>
           )}
         </div>
@@ -78,67 +225,29 @@ export default function FileActivity({ onClose }: { onClose: () => void }) {
         </button>
       </div>
 
-      {/* File list */}
+      {/* Tree */}
       <div className="flex-1 overflow-y-auto min-h-0 py-1 scrollbar-thin">
-        {files.length === 0 ? (
+        {fileCount === 0 ? (
           <div className="px-3 py-4 text-center text-[11px] text-[#404059]">
             No files modified yet
           </div>
         ) : (
-          files.map((file) => {
-            const filename = file.path.split('/').pop() ?? file.path;
-            const dir = file.path.includes('/')
-              ? file.path.slice(0, file.path.lastIndexOf('/') + 1)
-              : '';
-
-            return (
-              <div
-                key={file.path}
-                className={`px-3 py-1 ${file.isOverlap ? 'bg-[#4d3300]/10' : ''}`}
-              >
-                <div className="flex items-center gap-1.5">
-                  {file.isOverlap ? (
-                    <AlertTriangle size={11} className="shrink-0 text-[#ffaa00]" />
-                  ) : (
-                    <FileText size={11} className="shrink-0 text-[#6f609f]" />
-                  )}
-                  <span className="text-[11px] truncate text-[#6f609f]">
-                    {dir}
-                    <span className={file.isOverlap ? 'text-[#ffaa00] font-medium' : 'text-[#c5bfd9]'}>
-                      {filename}
-                    </span>
-                  </span>
-                </div>
-                {/* Agent dots */}
-                <div className="flex items-center gap-1 mt-0.5 ml-[18px]">
-                  {file.agentIds.map((id) => {
-                    const info = agentColorMap.get(id);
-                    if (!info) return null;
-                    return (
-                      <span
-                        key={id}
-                        className="flex items-center gap-1"
-                        title={info.name}
-                      >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{ backgroundColor: info.color }}
-                        />
-                        <span className="text-[10px] text-[#6f609f]">{info.name}</span>
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })
+          sortedTopLevel.map((child) => (
+            <TreeNodeRow
+              key={child.name}
+              node={child}
+              depth={0}
+              isDir={child.children.size > 0}
+              agentColorMap={agentColorMap}
+            />
+          ))
         )}
       </div>
 
-      {/* Footer summary */}
+      {/* Footer */}
       <div className="shrink-0 border-t border-[#2c2640] px-3 py-1.5">
         <span className="text-[10px] text-[#404059]">
-          {files.length} file{files.length !== 1 ? 's' : ''} across {Object.values(agents).filter(a => !a.archived && a.filesModified.length > 0).length} agent{Object.values(agents).filter(a => !a.archived && a.filesModified.length > 0).length !== 1 ? 's' : ''}
+          {fileCount} file{fileCount !== 1 ? 's' : ''} across {agentCount} agent{agentCount !== 1 ? 's' : ''}
         </span>
       </div>
     </div>

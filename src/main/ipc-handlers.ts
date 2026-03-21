@@ -251,8 +251,11 @@ export function setupIpcHandlers(getWindow: () => BrowserWindow | null): AgentMa
 
         if (app === 'iTerm') {
           require('child_process').execFileSync('osascript', [
-            '-e', `tell application "iTerm" to create window with default profile command "cd '${escaped}' && exec $SHELL"`,
-            '-e', `tell application "iTerm" to activate`,
+            '-e', 'tell application "iTerm"',
+            '-e', '  activate',
+            '-e', '  set newWindow to (create window with default profile)',
+            '-e', `  tell current session of newWindow to write text "cd '${escaped}'"`,
+            '-e', 'end tell',
           ], { stdio: 'ignore' });
         } else {
           require('child_process').execFileSync('osascript', [
