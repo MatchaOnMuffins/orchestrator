@@ -2,6 +2,8 @@
 
 A desktop app for running multiple Claude Code agents in parallel, each in its own isolated git worktree. Built with Electron, React, and TypeScript.
 
+![Orchestrator running 4 agents simultaneously](assets/orchestrator.png)
+
 ## What it does
 
 Orchestrator lets you spin up multiple Claude Code instances against the same repository simultaneously. Each agent works in its own git branch and worktree, so they never conflict with each other.
