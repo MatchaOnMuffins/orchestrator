@@ -135,7 +135,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
 
   if (!agent) return <div className="h-full w-full bg-[#161320] flex items-center justify-center text-[#6f609f] text-sm">Agent not found</div>;
 
-  const totalTokens = agent.tokensUsed.input + agent.tokensUsed.output;
+  const { input: inputTokens, output: outputTokens } = agent.tokensUsed;
   const isActive = agent.status === "thinking" || agent.status === "streaming" || agent.status === "tool_running";
   const worktreePath = agent.config.branch ? `${agent.config.repoRoot}/.worktrees/${agent.config.branch}` : null;
 
@@ -240,7 +240,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           <div className="flex-1" />
           <span className="text-[11px] text-[#6f609f] flex-shrink-0">{formatCost(agent.costUsd)}</span>
           <span className="text-[11px] text-[#2c2640] flex-shrink-0">|</span>
-          <span className="text-[11px] text-[#6f609f] flex-shrink-0">{formatTokens(totalTokens)} tok</span>
+          <span className="text-[11px] text-[#6f609f] flex-shrink-0">in:{formatTokens(inputTokens)} out:{formatTokens(outputTokens)}</span>
           {canAbort && (
             <>
               <button onClick={() => interruptAgent(agentId)}
