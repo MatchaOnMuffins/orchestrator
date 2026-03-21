@@ -524,7 +524,7 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
     }
 
     case 'message': {
-      const prUrl = agent.prUrl ?? extractPrUrl(event.message.content);
+      const prUrl = extractPrUrl(event.message.content) ?? agent.prUrl;
       return { ...agent, conversation: [...agent.conversation, event.message], prUrl, lastActivity: now };
     }
 
@@ -541,7 +541,7 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
           break;
         }
       }
-      const prUrl = agent.prUrl ?? (event.toolCall.output ? extractPrUrl(event.toolCall.output) : undefined);
+      const prUrl = (event.toolCall.output ? extractPrUrl(event.toolCall.output) : undefined) ?? agent.prUrl;
       return { ...agent, currentToolCall: null, conversation, prUrl, lastActivity: now };
     }
 
