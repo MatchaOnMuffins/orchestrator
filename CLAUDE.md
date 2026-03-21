@@ -80,3 +80,23 @@ Each agent gets its own **git worktree** with a branch named `orchestrator/<slug
 - Don't hardcode `--model` — users may be on Bedrock/Vertex with different model IDs
 - Startup checks for `claude` CLI; shows native error dialog if not found
 - electron-builder config is in `package.json` `"build"` field; output goes to `release/`
+
+## Feature Roadmap: Multi-Agent File Awareness
+
+### Now (build next)
+- **Level 1 — Overlap detection:** Cross-reference `filesModified` across all active agents, flag when 2+ agents touch the same file. Warning badges on agent panes. Ship this first — it's small and immediately useful.
+- **Handoff buttons:** Per-agent actions — "Open in Editor" (configurable: VS Code/Zed/etc), "Open in Terminal", "Copy worktree path". Prominent on agent pane header.
+
+### Next (after Level 1 ships)
+- **Level 2 — Live file activity view:** Global panel showing all files being touched across all agents, with agent name/color next to each file. Design carefully — "all files across all agents in real time" can get complex fast.
+
+### Later (good to have)
+- **Level 3 — Conflict prediction + resolution:** Diff two agents' versions of the same file. Detect if changes overlap (will conflict) vs touch different regions (clean merge). Add a "Rebase against" action — select which agent rebases against which.
+- **Monaco diff modal:** Embed Monaco editor for inline diff viewing. Click any modified file → modal with full syntax-highlighted diff (worktree vs base branch). Could support commit review flow if CommitBox stays.
+
+### Design decisions made
+- The orchestrator is a **command center**, not an IDE. It dispatches agents, monitors progress, and hands off to real dev tools for deep work. (Air traffic control analogy: the value is seeing all planes at once, not giving each controller a better cockpit.)
+- Per-agent FileExplorer — keep but demote visually. It's glanceable ambient context, not a primary feature. Don't invest more in it.
+- **CommitBox** — hidden by default (settings toggle to enable). Agents already commit as they work, so manual commit is a niche use case. Keep the code, just default it off.
+- No raw file viewer — diffs are what users need, not file contents. If we add viewing, use Monaco, don't build custom.
+- Build the thing only the orchestrator can do: cross-agent awareness. Don't replicate what editors/terminals already do well.

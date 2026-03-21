@@ -198,6 +198,74 @@ export default function SettingsModal({ onClose }: Props) {
               </button>
             </div>
           </section>
+
+          {/* Show Commit Box */}
+          <section>
+            <div className="flex items-center justify-between">
+              <div>
+                <label className="block text-xs font-medium" style={{ color: '#c5bfd9' }}>
+                  Show commit panel
+                </label>
+                <p className="text-[11px] mt-0.5" style={{ color: '#6f609f' }}>
+                  Enable per-agent git commit panel. Agents already commit as they work.
+                </p>
+              </div>
+              <button
+                onClick={() => setDraft({ ...draft, showCommitBox: !draft.showCommitBox })}
+                className="relative w-9 h-5 rounded-full transition-colors"
+                style={{ backgroundColor: draft.showCommitBox ? '#009999' : '#404059' }}
+              >
+                <span
+                  className="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all"
+                  style={{ left: draft.showCommitBox ? '18px' : '2px' }}
+                />
+              </button>
+            </div>
+          </section>
+
+          {/* Default Editor */}
+          <section>
+            <label className="block text-xs font-medium mb-1" style={{ color: '#c5bfd9' }}>
+              Default Editor
+            </label>
+            <p className="text-[11px] mb-2" style={{ color: '#6f609f' }}>
+              Editor to open when handing off a worktree.
+            </p>
+            <select
+              className="w-full px-2 py-1 text-xs rounded border bg-[#2c2640] border-[#404059] text-[#e2dfec]
+                         focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc]"
+              value={draft.defaultEditor}
+              onChange={(e) => setDraft({ ...draft, defaultEditor: e.target.value as AppSettings['defaultEditor'] })}
+            >
+              <option value="system">System default</option>
+              <option value="code">VS Code</option>
+              <option value="zed">Zed</option>
+              <option value="cursor">Cursor</option>
+            </select>
+          </section>
+
+          {/* Default Terminal */}
+          <section>
+            <label className="block text-xs font-medium mb-1" style={{ color: '#c5bfd9' }}>
+              Default Terminal
+            </label>
+            <p className="text-[11px] mb-2" style={{ color: '#6f609f' }}>
+              Terminal to open when handing off a worktree.
+            </p>
+            <select
+              className="w-full px-2 py-1 text-xs rounded border bg-[#2c2640] border-[#404059] text-[#e2dfec]
+                         focus:outline-none focus:ring-1 focus:ring-[#00cccc] focus:border-[#00cccc]"
+              value={draft.defaultTerminal}
+              onChange={(e) => setDraft({ ...draft, defaultTerminal: e.target.value as AppSettings['defaultTerminal'] })}
+            >
+              <option value="system">System default</option>
+              <option value="iterm">iTerm2</option>
+              <option value="warp">Warp</option>
+              <option value="alacritty">Alacritty</option>
+              <option value="kitty">Kitty</option>
+              <option value="terminal">Terminal.app</option>
+            </select>
+          </section>
         </div>
 
         {/* Footer */}

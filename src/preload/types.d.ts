@@ -21,6 +21,8 @@ export interface OrchestratorAPI {
   saveImage: (repoRoot: string, base64: string, mediaType: string) => Promise<string>;
   loadImage: (repoRoot: string, filename: string) => Promise<string | null>;
   openExternal: (url: string) => void;
+  openInEditor: (worktreePath: string, editor: string) => Promise<string | null>;
+  openInTerminal: (worktreePath: string, terminal: string) => Promise<string | null>;
   onAgentEvent: (callback: (payload: AgentEventPayload) => void) => () => void;
 }
 
