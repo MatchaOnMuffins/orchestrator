@@ -45,6 +45,7 @@ interface AgentEntry {
   tokens: { input: number; output: number };
   costUsd: number;
   stdoutBuffer: string;
+  interrupting: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -153,6 +154,7 @@ export class AgentManager {
         tokens: { input: 0, output: 0 },
         costUsd: 0,
         stdoutBuffer: '',
+      interrupting: false,
       };
       this.agents.set(id, entry);
       this.emitEvent(id, { type: 'error', error: `Failed to create worktree: ${err.message}` });
@@ -181,6 +183,7 @@ export class AgentManager {
       tokens: { input: 0, output: 0 },
       costUsd: 0,
       stdoutBuffer: '',
+      interrupting: false,
     };
 
     this.agents.set(id, entry);
@@ -223,6 +226,7 @@ export class AgentManager {
       tokens: { input: 0, output: 0 },
       costUsd: 0,
       stdoutBuffer: '',
+      interrupting: false,
     };
 
     this.agents.set(id, entry);
@@ -233,7 +237,7 @@ export class AgentManager {
 
   sendMessage(agentId: string, message: string): void {
     const entry = this.agents.get(agentId);
-    if (!entry || !entry.process) return;
+    if (!entry) return;
 
     // Add user message to conversation
     const userMsg: ConversationMessage = {
@@ -245,6 +249,16 @@ export class AgentManager {
     entry.conversation.push(userMsg);
     this.emitEvent(agentId, { type: 'message', message: userMsg });
 
+    // After SIGINT the CLI exits — respawn with --resume so we can continue the session.
+    // spawn() is synchronous so entry.process is set immediately; stdin is a pipe and buffers
+    // writes until the CLI is ready to read.
+    if (!entry.process) {
+      if (entry.sessionId) {
+        this.launchProcess(entry, entry.sessionId);
+      }
+      if (!entry.process) return;
+    }
+
     this.writeMessage(entry, message);
   }
 
@@ -253,7 +267,9 @@ export class AgentManager {
     if (!entry || !entry.process) return;
 
     // SIGINT tells Claude CLI to cancel the current turn.
-    // The process stays alive and will emit a result, then wait for the next message.
+    // The CLI emits a result (is_error=false, subtype=error_during_execution) then exits with code 0.
+    // The next sendMessage() will respawn the process with --resume.
+    entry.interrupting = true;
     entry.process.kill('SIGINT');
   }
 
@@ -338,7 +354,14 @@ export class AgentManager {
 
     child.on('close', (code: number | null) => {
       if (entry.status !== 'aborted' && entry.status !== 'error') {
-        if (code !== 0 && code !== null) {
+        // SIGINT exit (code 130 or null with interrupting flag) is not an error —
+        // it means the process died from our interrupt instead of gracefully finishing.
+        // Treat it as idle so the user can re-send to respawn.
+        if (entry.interrupting) {
+          entry.interrupting = false;
+          entry.activeToolCalls.clear();
+          this.setStatus(entry, 'idle');
+        } else if (code !== 0 && code !== null) {
           this.emitEvent(entry.config.id, {
             type: 'error',
             error: `Process exited with code ${code}`,
@@ -505,6 +528,7 @@ export class AgentManager {
   private handleResultMessage(entry: AgentEntry, msg: ClaudeResultMessage): void {
     const agentId = entry.config.id;
 
+    entry.interrupting = false;
     entry.costUsd = msg.total_cost_usd;
     entry.tokens.input = msg.usage.input_tokens;
     entry.tokens.output = msg.usage.output_tokens;
@@ -515,8 +539,8 @@ export class AgentManager {
       tokens: { input: msg.usage.input_tokens, output: msg.usage.output_tokens },
     });
 
-    // "result" means the current turn is done — agent is now idle, waiting for next input.
-    // It does NOT mean the process exited.
+    // "result" means the current turn is done.
+    // After normal completion the process stays alive; after SIGINT interrupt it exits (code 0).
     if (msg.is_error) {
       this.emitEvent(agentId, { type: 'error', error: msg.result });
       this.setStatus(entry, 'error');
