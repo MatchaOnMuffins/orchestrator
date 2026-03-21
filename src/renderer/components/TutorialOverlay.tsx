@@ -133,12 +133,23 @@ function Tooltip({ config, targetRect, onSkip }: { config: TooltipConfig; target
   );
 }
 
-function SpotlightOverlay({ rects }: { rects: DOMRect[] }) {
+function SpotlightOverlay({ rects, onClickAway }: { rects: DOMRect[]; onClickAway?: () => void }) {
   const padding = 6;
   const radius = 8;
+  const deadZone = 48; // px around cutouts where clicks pass through (don't dismiss)
+
+  const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (!onClickAway) return;
+    const { clientX, clientY } = e;
+    const nearCutout = rects.some((r) =>
+      clientX >= r.left - deadZone && clientX <= r.right + deadZone &&
+      clientY >= r.top - deadZone && clientY <= r.bottom + deadZone
+    );
+    if (!nearCutout) onClickAway();
+  };
 
   return (
-    <svg className="fixed inset-0 z-[10000] w-full h-full pointer-events-none">
+    <svg className="fixed inset-0 z-[10000] w-full h-full pointer-events-auto" onClick={handleClick}>
       <defs>
         <mask id="tutorial-spotlight">
           <rect width="100%" height="100%" fill="white" />
@@ -201,7 +212,7 @@ function SingleTooltipStep({ config, onDismiss }: { config: TooltipConfig; onDis
 
   return ReactDOM.createPortal(
     <>
-      <SpotlightOverlay rects={[targetRect]} />
+      <SpotlightOverlay rects={[targetRect]} onClickAway={onDismiss} />
       <Tooltip config={config} targetRect={targetRect} onSkip={onDismiss} />
     </>,
     document.body,
@@ -216,7 +227,7 @@ function MultiTooltipStep({ configs, onDismiss }: { configs: TooltipConfig[]; on
 
   return ReactDOM.createPortal(
     <>
-      <SpotlightOverlay rects={validPairs.map((p) => p.rect)} />
+      <SpotlightOverlay rects={validPairs.map((p) => p.rect)} onClickAway={onDismiss} />
       {validPairs.map((p, i) => (
         <Tooltip key={i} config={p.config} targetRect={p.rect} onSkip={i === 0 ? onDismiss : undefined} />
       ))}
