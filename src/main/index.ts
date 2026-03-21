@@ -13,32 +13,39 @@ const isDev = !app.isPackaged;
 // Fix PATH for packaged app — Finder launches with minimal /usr/bin PATH
 // ---------------------------------------------------------------------------
 
-function fixPath(): void {
-  if (isDev) return; // dev mode inherits terminal PATH
+function fixShellEnv(): void {
+  if (isDev) return; // dev mode inherits terminal env
 
   const shell = process.env.SHELL || '/bin/zsh';
   try {
-    const fullPath = execSync(`${shell} -ilc 'echo $PATH'`, {
+    // Get the full environment from the user's login shell
+    const envOutput = execSync(`${shell} -ilc 'env'`, {
       encoding: 'utf-8',
       stdio: ['pipe', 'pipe', 'pipe'],
-    }).trim();
-    if (fullPath) {
-      process.env.PATH = fullPath;
+      timeout: 5000,
+    });
+
+    for (const line of envOutput.split('\n')) {
+      const eqIdx = line.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = line.slice(0, eqIdx);
+      const value = line.slice(eqIdx + 1);
+      // Don't override Electron internals
+      if (key === '_' || key === 'SHLVL' || key === 'PWD') continue;
+      process.env[key] = value;
     }
   } catch {
-    // Fallback: add common locations manually
+    // Fallback: at least fix PATH
     const extra = [
       '/usr/local/bin',
       '/opt/homebrew/bin',
-      path.join(process.env.HOME || '', '.nvm/versions/node'),
       path.join(process.env.HOME || '', '.local/bin'),
-      path.join(process.env.HOME || '', '.npm-global/bin'),
     ].join(':');
     process.env.PATH = `${extra}:${process.env.PATH || ''}`;
   }
 }
 
-fixPath();
+fixShellEnv();
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
