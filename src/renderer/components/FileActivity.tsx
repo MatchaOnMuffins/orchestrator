@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronRight, ChevronDown, File, Folder, FolderOpen, X } from 'lucide-react';
+import { normalizeWorktreePath } from '../../shared/types';
 import { useAgentStore } from '../store/agent-store';
 
 /** A node in the file tree — either a directory or a file with agent info. */
@@ -163,6 +164,8 @@ function TreeNodeRow({
 export default function FileActivity({ onClose }: { onClose: () => void }) {
   const agents = useAgentStore((s) => s.agents);
 
+  const repoRoot = useAgentStore((s) => s.repoRoot);
+
   const { root, overlapCount, fileCount, agentCount } = useMemo(() => {
     const fileMap = new Map<string, Set<string>>();
 
@@ -171,14 +174,15 @@ export default function FileActivity({ onClose }: { onClose: () => void }) {
       if (agent.archived || agent.filesModified.length === 0) continue;
       agentsTouching++;
       for (const filePath of agent.filesModified) {
-        if (!fileMap.has(filePath)) fileMap.set(filePath, new Set());
-        fileMap.get(filePath)!.add(agent.config.id);
+        const relative = normalizeWorktreePath(filePath, repoRoot ?? undefined);
+        if (!fileMap.has(relative)) fileMap.set(relative, new Set());
+        fileMap.get(relative)!.add(agent.config.id);
       }
     }
 
     const { root, overlapCount } = buildTree(fileMap);
     return { root, overlapCount, fileCount: fileMap.size, agentCount: agentsTouching };
-  }, [agents]);
+  }, [agents, repoRoot]);
 
   const agentColorMap = useMemo(() => {
     const map = new Map<string, { color: string; name: string }>();
