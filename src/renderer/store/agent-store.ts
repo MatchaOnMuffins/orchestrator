@@ -28,11 +28,26 @@ function nextColor(): string {
   return color;
 }
 
-function persistState(state: { repoRoot: string | null; agents: Record<string, AgentState> }) {
+async function persistState(state: { repoRoot: string | null; agents: Record<string, AgentState> }) {
   if (!state.repoRoot) return;
+  const repoRoot = state.repoRoot;
+
+  // Save any unsaved images to disk and update their filePath references in-place
+  for (const agent of Object.values(state.agents)) {
+    for (const msg of agent.conversation) {
+      if (!msg.images) continue;
+      for (const img of msg.images) {
+        if (img.filePath) continue; // already saved
+        try {
+          img.filePath = await window.orchestrator.saveImage(repoRoot, img.base64, img.mediaType);
+        } catch { /* ignore save failures */ }
+      }
+    }
+  }
+
   // Only persist agents that have been initialized (have a branch)
   const data: PersistedState = {
-    repoRoot: state.repoRoot,
+    repoRoot,
     agents: Object.values(state.agents)
       .filter((a) => a.config.branch)
       .map((a): PersistedAgentState => ({
@@ -41,7 +56,9 @@ function persistState(state: { repoRoot: string | null; agents: Record<string, A
         color: a.config.color,
         branch: a.config.branch,
         sessionId: a.sessionId ?? null,
-        conversation: a.conversation,
+        conversation: a.conversation.map((m) =>
+          m.images ? { ...m, images: m.images.map((img) => ({ mediaType: img.mediaType, base64: '', filePath: img.filePath })) } : m
+        ),
         filesModified: a.filesModified,
         tokensUsed: a.tokensUsed,
         costUsd: a.costUsd,
@@ -72,7 +89,7 @@ export interface AgentStore {
   // Actions
   setRepoRoot: (path: string) => void;
   createAgent: () => void;                                     // empty pane, no worktree
-  sendMessage: (agentId: string, message: string) => void;     // lazy-inits on first message
+  sendMessage: (agentId: string, message: string, images?: import('../../shared/types').ImageAttachment[]) => void;
   interruptAgent: (agentId: string) => void;                   // SIGINT — stop turn, stay alive
   abortAgent: (agentId: string) => void;
   deleteAgent: (agentId: string) => void;                      // remove worktree + state
@@ -120,6 +137,20 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
       if (!agentId) continue;
 
+      // Reload image base64 data from disk for any messages with images
+      const conversation = savedAgent.conversation ?? [];
+      for (const msg of conversation) {
+        if (!msg.images) continue;
+        for (const img of msg.images) {
+          if (img.filePath && !img.base64) {
+            try {
+              const data = await window.orchestrator.loadImage(repoPath, img.filePath);
+              if (data) img.base64 = data;
+            } catch { /* image file missing */ }
+          }
+        }
+      }
+
       restoredAgents[agentId] = {
         config: {
           id: agentId,
@@ -131,7 +162,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           branch: savedAgent.branch,
         },
         status: 'idle',
-        conversation: savedAgent.conversation ?? [],
+        conversation,
         currentToolCall: null,
         filesModified: savedAgent.filesModified ?? [],
         tokensUsed: savedAgent.tokensUsed ?? { input: 0, output: 0 },
@@ -194,7 +225,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     });
   },
 
-  sendMessage: async (agentId, message) => {
+  sendMessage: async (agentId, message, images) => {
     const agent = get().agents[agentId];
     if (!agent) return;
     const repoRoot = get().repoRoot;
@@ -204,7 +235,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     if (!agent.config.branch) {
       const name = autoName(message);
       try {
-        const realAgentId = await window.orchestrator.spawnAgent({ name, prompt: message, color: agent.config.color, repoRoot });
+        const realAgentId = await window.orchestrator.spawnAgent({ name, prompt: message, color: agent.config.color, repoRoot, images: images && images.length > 0 ? images : undefined });
 
         const slugName = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
         const branch = `orchestrator/${slugName}-${realAgentId.slice(0, 8)}`;
@@ -214,6 +245,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           id: `user-${Date.now()}`,
           role: 'user',
           content: message,
+          images: images && images.length > 0 ? images : undefined,
+          timestamp: Date.now(),
         };
 
         // Replace the local placeholder with the real agent
@@ -251,7 +284,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }
 
     // Agent already initialized — just send the message
-    window.orchestrator.sendMessage(agentId, message);
+    window.orchestrator.sendMessage(agentId, message, images);
   },
 
   interruptAgent: (agentId) => {

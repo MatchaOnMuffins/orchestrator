@@ -3,7 +3,7 @@ import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry, Ap
 export interface OrchestratorAPI {
   spawnAgent: (payload: SpawnAgentPayload) => Promise<string>;
   restoreAgent: (payload: { name: string; prompt: string; color: string; branch: string; sessionId: string | null; repoRoot: string }) => Promise<string | null>;
-  sendMessage: (agentId: string, message: string) => Promise<void>;
+  sendMessage: (agentId: string, message: string, images?: import('../shared/types').ImageAttachment[]) => Promise<void>;
   interruptAgent: (agentId: string) => Promise<void>;
   abortAgent: (agentId: string) => Promise<void>;
   removeWorktree: (agentId: string) => Promise<void>;
@@ -18,6 +18,8 @@ export interface OrchestratorAPI {
   gitStatus: (worktreePath: string) => Promise<GitStatusResult>;
   gitStage: (worktreePath: string, filePath: string, stage: boolean) => Promise<void>;
   gitCommit: (worktreePath: string, message: string) => Promise<void>;
+  saveImage: (repoRoot: string, base64: string, mediaType: string) => Promise<string>;
+  loadImage: (repoRoot: string, filename: string) => Promise<string | null>;
   onAgentEvent: (callback: (payload: AgentEventPayload) => void) => () => void;
 }
 

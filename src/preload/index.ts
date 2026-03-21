@@ -8,8 +8,8 @@ contextBridge.exposeInMainWorld('orchestrator', {
   restoreAgent: (payload: { name: string; prompt: string; color: string; branch: string; sessionId: string | null; repoRoot: string }): Promise<string | null> =>
     ipcRenderer.invoke('agent:restore', payload),
 
-  sendMessage: (agentId: string, message: string): Promise<void> =>
-    ipcRenderer.invoke('agent:send-message', agentId, message),
+  sendMessage: (agentId: string, message: string, images?: import('../shared/types').ImageAttachment[]): Promise<void> =>
+    ipcRenderer.invoke('agent:send-message', agentId, message, images),
 
   interruptAgent: (agentId: string): Promise<void> =>
     ipcRenderer.invoke('agent:interrupt', agentId),
@@ -52,6 +52,12 @@ contextBridge.exposeInMainWorld('orchestrator', {
 
   gitCommit: (worktreePath: string, message: string): Promise<void> =>
     ipcRenderer.invoke('git:commit', worktreePath, message),
+
+  saveImage: (repoRoot: string, base64: string, mediaType: string): Promise<string> =>
+    ipcRenderer.invoke('image:save', repoRoot, base64, mediaType),
+
+  loadImage: (repoRoot: string, filename: string): Promise<string | null> =>
+    ipcRenderer.invoke('image:load', repoRoot, filename),
 
   onAgentEvent: (callback: (payload: AgentEventPayload) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: AgentEventPayload) =>

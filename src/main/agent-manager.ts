@@ -11,6 +11,8 @@ import {
   ClaudeResultMessage,
   ConversationMessage,
   ToolCall,
+  ImageAttachment,
+  SpawnAgentPayload,
   AppSettings,
   DEFAULT_SETTINGS,
 } from '../shared/types';
@@ -125,7 +127,7 @@ export class AgentManager {
   // Public API
   // -----------------------------------------------------------------------
 
-  spawnAgent(payload: { name: string; prompt: string; color: string; repoRoot: string }): string {
+  spawnAgent(payload: SpawnAgentPayload): string {
     const id = randomUUID();
     const slugName = payload.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const branchName = `orchestrator/${slugName}-${id.slice(0, 8)}`;
@@ -189,7 +191,7 @@ export class AgentManager {
     this.agents.set(id, entry);
     this.launchProcess(entry);
     // Send the initial prompt as the first message
-    this.writeMessage(entry, payload.prompt);
+    this.writeMessage(entry, payload.prompt, payload.images);
     return id;
   }
 
@@ -235,7 +237,7 @@ export class AgentManager {
     return id;
   }
 
-  sendMessage(agentId: string, message: string): void {
+  sendMessage(agentId: string, message: string, images?: ImageAttachment[]): void {
     const entry = this.agents.get(agentId);
     if (!entry) return;
 
@@ -244,6 +246,7 @@ export class AgentManager {
       id: randomUUID(),
       role: 'user',
       content: message,
+      images: images && images.length > 0 ? images : undefined,
       timestamp: Date.now(),
     };
     entry.conversation.push(userMsg);
@@ -259,7 +262,7 @@ export class AgentManager {
       if (!entry.process) return;
     }
 
-    this.writeMessage(entry, message);
+    this.writeMessage(entry, message, images);
   }
 
   interruptAgent(agentId: string): void {
@@ -373,14 +376,25 @@ export class AgentManager {
     });
   }
 
-  private writeMessage(entry: AgentEntry, text: string): void {
+  private writeMessage(entry: AgentEntry, text: string, images?: ImageAttachment[]): void {
     if (!entry.process || !entry.process.stdin?.writable) return;
+
+    const content: Record<string, unknown>[] = [];
+    if (images && images.length > 0) {
+      for (const img of images) {
+        content.push({
+          type: 'image',
+          source: { type: 'base64', media_type: img.mediaType, data: img.base64 },
+        });
+      }
+    }
+    content.push({ type: 'text', text });
 
     const msg = JSON.stringify({
       type: 'user',
       message: {
         role: 'user',
-        content: [{ type: 'text', text }],
+        content,
       },
     });
 
