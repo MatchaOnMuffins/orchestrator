@@ -94,7 +94,7 @@ export default function PaneGrid() {
 
   if (!paneLayout) {
     return (
-      <div className="flex flex-1 items-center justify-center">
+      <div className="flex flex-1 min-w-0 items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <p className="text-sm text-[#404059]">Click + New to create an agent</p>
           {!tutorialDismissed && tutorialStep === 'welcome' && (
@@ -121,7 +121,7 @@ export default function PaneGrid() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <PaneTreeNode node={paneLayout} path={[]} />
     </div>
   );
