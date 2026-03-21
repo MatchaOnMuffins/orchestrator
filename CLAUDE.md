@@ -83,12 +83,10 @@ Each agent gets its own **git worktree** with a branch named `orchestrator/<slug
 
 ## Feature Roadmap: Multi-Agent File Awareness
 
-### Now (build next)
-- **Level 1 — Overlap detection:** Cross-reference `filesModified` across all active agents, flag when 2+ agents touch the same file. Warning badges on agent panes. Ship this first — it's small and immediately useful.
-- **Handoff buttons:** Per-agent actions — "Open in Editor" (configurable: VS Code/Zed/etc), "Open in Terminal", "Copy worktree path". Prominent on agent pane header.
-
-### Next (after Level 1 ships)
-- **Level 2 — Live file activity view:** Global panel showing all files being touched across all agents, with agent name/color next to each file. Design carefully — "all files across all agents in real time" can get complex fast.
+### Shipped
+- **Level 1 — Overlap detection:** Warning badges on agent panes when 2+ agents touch the same file, overlap count badge in top bar.
+- **Level 2 — Live file activity view:** Toggleable right-side panel (`FileActivity.tsx`) showing all files across all agents with agent color dots, overlap indicators, sorted conflicts-first. Toggle via Activity icon in top bar.
+- **Handoff buttons:** Per-agent "Copy worktree path", "Open in Editor" (configurable: VS Code/Zed/Cursor/system), "Open in Terminal" (configurable: Terminal.app/iTerm/Warp/Alacritty/Kitty).
 
 ### Later (good to have)
 - **Level 3 — Conflict prediction + resolution:** Diff two agents' versions of the same file. Detect if changes overlap (will conflict) vs touch different regions (clean merge). Add a "Rebase against" action — select which agent rebases against which.
