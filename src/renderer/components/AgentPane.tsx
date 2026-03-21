@@ -1,8 +1,9 @@
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { X, Send, Square, GitBranch, FolderTree, Trash2, Hand } from "lucide-react";
+import { X, Send, Square, GitBranch, GitCommitHorizontal, FolderTree, Trash2, Hand } from "lucide-react";
 import { useAgentStore } from "../store/agent-store";
 import ConversationView from "./ConversationView";
 import FileExplorer from "./FileExplorer";
+import CommitBox from "./CommitBox";
 import type { AgentStatus } from "../../shared/types";
 
 const STATUS_TEXT: Record<AgentStatus, string> = {
@@ -23,6 +24,7 @@ export default function AgentPane({ agentId }: { agentId: string }) {
   const unfocusAgent = useAgentStore((s) => s.unfocusAgent);
   const [input, setInput] = useState("");
   const [showFiles, setShowFiles] = useState(false);
+  const [showCommit, setShowCommit] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -101,9 +103,14 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           </span>
           <div className="flex-1" />
           {worktreePath && (
-            <button onClick={() => setShowFiles(v => !v)}
-              className={`p-1 rounded transition-colors flex-shrink-0 ${showFiles ? "bg-[#006666] text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
-              title="Toggle file explorer"><FolderTree size={13} /></button>
+            <>
+              <button onClick={() => setShowFiles(v => !v)}
+                className={`p-1 rounded transition-colors flex-shrink-0 ${showFiles ? "bg-[#006666] text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
+                title="Toggle file explorer"><FolderTree size={13} /></button>
+              <button onClick={() => setShowCommit(v => !v)}
+                className={`p-1 rounded transition-colors flex-shrink-0 ${showCommit ? "bg-[#006666] text-[#00ffff]" : "text-[#6f609f] hover:text-[#c5bfd9] hover:bg-[#2c2640]"}`}
+                title="Toggle commit panel"><GitCommitHorizontal size={13} /></button>
+            </>
           )}
           <button onClick={() => deleteAgent(agentId)} className="p-1 rounded hover:bg-[#4d1933] text-[#6f609f] hover:text-[#cc6699] transition-colors flex-shrink-0" title="Delete"><Trash2 size={13} /></button>
           <button onClick={() => unfocusAgent(agentId)} className="p-1 rounded hover:bg-[#2c2640] text-[#6f609f] hover:text-[#c5bfd9] transition-colors flex-shrink-0"><X size={14} /></button>
@@ -139,6 +146,11 @@ export default function AgentPane({ agentId }: { agentId: string }) {
           <div className="w-48 shrink-0 border-l border-[#2c2640] bg-[#0f0d16] overflow-hidden flex flex-col">
             <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#404059] shrink-0 border-b border-[#2c2640]">Worktree</div>
             <FileExplorer repoRoot={worktreePath} />
+          </div>
+        )}
+        {showCommit && worktreePath && (
+          <div className="w-56 shrink-0 border-l border-[#2c2640] bg-[#0f0d16] overflow-hidden flex flex-col">
+            <CommitBox worktreePath={worktreePath} />
           </div>
         )}
       </div>
