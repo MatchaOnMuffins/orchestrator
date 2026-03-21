@@ -126,8 +126,37 @@ export const IPC = {
   AGENT_EVENT: "agent:event",
   AGENTS_LIST: "agents:list",
   GET_REPO_ROOT: "repo:root",
+  PICK_FOLDER: "dialog:pick-folder",
   REMOVE_WORKTREE: "agent:remove-worktree",
+  SAVE_STATE: "state:save",
+  LOAD_STATE: "state:load",
+  READ_DIR: "fs:read-dir",
+  AGENT_RESTORE: "agent:restore",
 } as const;
+
+export interface DirEntry {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+}
+
+// Persisted state shape
+export interface PersistedAgentState {
+  name: string;
+  prompt: string;
+  color: string;
+  branch: string;
+  sessionId: string | null;
+  conversation: ConversationMessage[];
+  filesModified: string[];
+  tokensUsed: { input: number; output: number };
+  costUsd: number;
+}
+
+export interface PersistedState {
+  repoRoot: string;
+  agents: PersistedAgentState[];
+}
 
 // IPC payload types
 export interface SpawnAgentPayload {

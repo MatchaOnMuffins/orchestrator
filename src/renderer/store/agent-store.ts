@@ -4,9 +4,52 @@ import type {
   AgentStatus,
   ConversationMessage,
   ToolCall,
+  PersistedState,
+  PersistedAgentState,
 } from '../../shared/types';
+import { AGENT_COLORS } from '../../shared/types';
 
 const MAX_PANES = 4;
+let colorIndex = 0;
+
+function autoName(prompt: string): string {
+  const words = prompt
+    .replace(/[^a-zA-Z0-9\s]/g, '')
+    .split(/\s+/)
+    .filter((w) => w.length > 2)
+    .slice(0, 4);
+  if (words.length === 0) return 'Agent';
+  const name = words.join(' ');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function nextColor(): string {
+  const color = AGENT_COLORS[colorIndex % AGENT_COLORS.length];
+  colorIndex++;
+  return color;
+}
+
+function persistState(state: { repoRoot: string | null; agents: Record<string, AgentState> }) {
+  if (!state.repoRoot) return;
+  // Only persist agents that have been initialized (have a branch)
+  const data: PersistedState = {
+    repoRoot: state.repoRoot,
+    agents: Object.values(state.agents)
+      .filter((a) => a.config.branch)
+      .map((a): PersistedAgentState => ({
+        name: a.config.name,
+        prompt: a.config.prompt,
+        color: a.config.color,
+        branch: a.config.branch,
+        sessionId: a.sessionId ?? null,
+        conversation: a.conversation,
+        filesModified: a.filesModified,
+        tokensUsed: a.tokensUsed,
+        costUsd: a.costUsd,
+      })),
+  };
+  window.embedder.saveState(data).catch(() => {});
+}
 
 // UI event types dispatched from the main process via IPC
 export type AgentUIEvent =
@@ -17,46 +60,102 @@ export type AgentUIEvent =
   | { type: 'file_modified'; filePath: string }
   | { type: 'cost_update'; costUsd: number; tokens: { input: number; output: number } }
   | { type: 'completed'; result: string; durationMs: number }
-  | { type: 'error'; error: string };
+  | { type: 'error'; error: string }
+  | { type: 'session_init'; sessionId: string };
 
 export interface AgentStore {
   agents: Record<string, AgentState>;
-  focusedAgentIds: string[];    // ordered list of agents shown in panes (max 4)
-  showLaunchPanel: boolean;
+  focusedAgentIds: string[];
+  repoRoot: string | null;
 
   // Actions
-  spawnAgent: (name: string, prompt: string, color: string, repoRoot: string) => Promise<void>;
-  sendMessage: (agentId: string, message: string) => void;
+  setRepoRoot: (path: string) => void;
+  createAgent: () => void;                                     // empty pane, no worktree
+  sendMessage: (agentId: string, message: string) => void;     // lazy-inits on first message
   abortAgent: (agentId: string) => void;
+  deleteAgent: (agentId: string) => void;                      // remove worktree + state
   focusAgent: (agentId: string) => void;
   unfocusAgent: (agentId: string) => void;
-  setShowLaunchPanel: (show: boolean) => void;
 
-  // Internal - called by event listener
+  // Internal
   handleAgentEvent: (agentId: string, event: AgentUIEvent) => void;
 }
 
 export const useAgentStore = create<AgentStore>((set, get) => ({
   agents: {},
   focusedAgentIds: [],
-  showLaunchPanel: false,
+  repoRoot: null,
 
-  spawnAgent: async (name, prompt, color, repoRoot) => {
-    const agentId = await window.embedder.spawnAgent({ name, prompt, color, repoRoot });
+  setRepoRoot: async (repoPath) => {
+    set({ repoRoot: repoPath });
 
-    const slugName = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    const branch = `embedder/${slugName}-${agentId.slice(0, 8)}`;
+    const saved = await window.embedder.loadState(repoPath);
+    if (!saved?.agents?.length) return;
 
-    const now = Date.now();
+    const restoredAgents: Record<string, AgentState> = {};
+    const focusedIds: string[] = [];
+
+    for (const savedAgent of saved.agents) {
+      const agentId = await window.embedder.restoreAgent({
+        name: savedAgent.name,
+        prompt: savedAgent.prompt,
+        color: savedAgent.color,
+        branch: savedAgent.branch,
+        sessionId: savedAgent.sessionId ?? null,
+        repoRoot: repoPath,
+      });
+
+      if (!agentId) continue;
+
+      restoredAgents[agentId] = {
+        config: {
+          id: agentId,
+          name: savedAgent.name,
+          prompt: savedAgent.prompt,
+          color: savedAgent.color,
+          repoRoot: repoPath,
+          worktreePath: '',
+          branch: savedAgent.branch,
+        },
+        status: 'idle',
+        conversation: savedAgent.conversation ?? [],
+        currentToolCall: null,
+        filesModified: savedAgent.filesModified ?? [],
+        tokensUsed: savedAgent.tokensUsed ?? { input: 0, output: 0 },
+        costUsd: savedAgent.costUsd ?? 0,
+        sessionId: savedAgent.sessionId ?? undefined,
+        lastActivity: Date.now(),
+      };
+
+      if (focusedIds.length < MAX_PANES) {
+        focusedIds.push(agentId);
+      }
+
+      colorIndex++;
+    }
+
+    if (Object.keys(restoredAgents).length > 0) {
+      set((state) => ({
+        agents: { ...state.agents, ...restoredAgents },
+        focusedAgentIds: [...state.focusedAgentIds, ...focusedIds].slice(0, MAX_PANES),
+      }));
+    }
+  },
+
+  createAgent: () => {
+    const localId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const color = nextColor();
+    const repoRoot = get().repoRoot ?? '';
+
     const initialState: AgentState = {
       config: {
-        id: agentId,
-        name,
-        prompt,
+        id: localId,
+        name: '',
+        prompt: '',
         color,
         repoRoot,
         worktreePath: '',
-        branch,
+        branch: '',
       },
       status: 'idle',
       conversation: [],
@@ -64,25 +163,70 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       filesModified: [],
       tokensUsed: { input: 0, output: 0 },
       costUsd: 0,
-      lastActivity: now,
+      lastActivity: Date.now(),
     };
 
     set((state) => {
-      // Auto-focus the new agent, respecting the pane cap
-      const focused = state.focusedAgentIds.includes(agentId)
-        ? state.focusedAgentIds
-        : state.focusedAgentIds.length >= MAX_PANES
-          ? [...state.focusedAgentIds.slice(1), agentId]
-          : [...state.focusedAgentIds, agentId];
+      const focused = state.focusedAgentIds.length >= MAX_PANES
+        ? [...state.focusedAgentIds.slice(1), localId]
+        : [...state.focusedAgentIds, localId];
 
       return {
-        agents: { ...state.agents, [agentId]: initialState },
+        agents: { ...state.agents, [localId]: initialState },
         focusedAgentIds: focused,
       };
     });
   },
 
-  sendMessage: (agentId, message) => {
+  sendMessage: async (agentId, message) => {
+    const agent = get().agents[agentId];
+    if (!agent) return;
+    const repoRoot = get().repoRoot;
+    if (!repoRoot) return;
+
+    // If agent has no branch yet, this is the first message — need to create worktree + spawn
+    if (!agent.config.branch) {
+      const name = autoName(message);
+      try {
+        const realAgentId = await window.embedder.spawnAgent({ name, prompt: message, color: agent.config.color, repoRoot });
+
+        const slugName = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+        const branch = `embedder/${slugName}-${realAgentId.slice(0, 8)}`;
+
+        // Replace the local placeholder with the real agent
+        set((state) => {
+          const { [agentId]: _removed, ...rest } = state.agents;
+          const updatedAgent: AgentState = {
+            ...agent,
+            config: {
+              ...agent.config,
+              id: realAgentId,
+              name,
+              prompt: message,
+              branch,
+            },
+            status: 'thinking',
+            lastActivity: Date.now(),
+          };
+
+          // Update focused IDs to point to the new real ID
+          const focusedAgentIds = state.focusedAgentIds.map(
+            (id) => id === agentId ? realAgentId : id
+          );
+
+          return {
+            agents: { ...rest, [realAgentId]: updatedAgent },
+            focusedAgentIds,
+          };
+        });
+        persistState(get());
+      } catch (err) {
+        console.error('Failed to spawn agent:', err);
+      }
+      return;
+    }
+
+    // Agent already initialized — just send the message
     window.embedder.sendMessage(agentId, message);
   },
 
@@ -90,15 +234,32 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     window.embedder.abortAgent(agentId);
   },
 
+  deleteAgent: (agentId) => {
+    const agent = get().agents[agentId];
+
+    // Kill process + remove worktree if it exists
+    if (agent?.config.branch) {
+      window.embedder.abortAgent(agentId).catch(() => {});
+      window.embedder.removeWorktree(agentId).catch(() => {});
+    }
+
+    set((state) => {
+      const { [agentId]: _removed, ...rest } = state.agents;
+      return {
+        agents: rest,
+        focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
+      };
+    });
+    persistState(get());
+  },
+
   focusAgent: (agentId) => {
     set((state) => {
-      // Toggle: if already focused, unfocus it
       if (state.focusedAgentIds.includes(agentId)) {
         return {
           focusedAgentIds: state.focusedAgentIds.filter((id) => id !== agentId),
         };
       }
-      // Cap at MAX_PANES — drop the oldest pane if full
       const focused = state.focusedAgentIds.length >= MAX_PANES
         ? [...state.focusedAgentIds.slice(1), agentId]
         : [...state.focusedAgentIds, agentId];
@@ -112,10 +273,6 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }));
   },
 
-  setShowLaunchPanel: (show) => {
-    set({ showLaunchPanel: show });
-  },
-
   handleAgentEvent: (agentId, event) => {
     set((state) => {
       const agent = state.agents[agentId];
@@ -126,6 +283,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         agents: { ...state.agents, [agentId]: updated },
       };
     });
+    if (event.type === 'message' || event.type === 'completed' || event.type === 'status_change') {
+      persistState(get());
+    }
   },
 }));
 
@@ -134,26 +294,13 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
 
   switch (event.type) {
     case 'status_change':
-      return {
-        ...agent,
-        status: event.status,
-        lastActivity: now,
-      };
+      return { ...agent, status: event.status, lastActivity: now };
 
     case 'message':
-      return {
-        ...agent,
-        conversation: [...agent.conversation, event.message],
-        lastActivity: now,
-      };
+      return { ...agent, conversation: [...agent.conversation, event.message], lastActivity: now };
 
     case 'tool_start':
-      return {
-        ...agent,
-        status: 'tool_running',
-        currentToolCall: event.toolCall,
-        lastActivity: now,
-      };
+      return { ...agent, status: 'tool_running', currentToolCall: event.toolCall, lastActivity: now };
 
     case 'tool_end': {
       const conversation = [...agent.conversation];
@@ -165,52 +312,27 @@ function applyEvent(agent: AgentState, event: AgentUIEvent): AgentState {
           break;
         }
       }
-
-      return {
-        ...agent,
-        currentToolCall: null,
-        conversation,
-        lastActivity: now,
-      };
+      return { ...agent, currentToolCall: null, conversation, lastActivity: now };
     }
 
     case 'file_modified': {
       const filesModified = agent.filesModified.includes(event.filePath)
         ? agent.filesModified
         : [...agent.filesModified, event.filePath];
-
-      return {
-        ...agent,
-        filesModified,
-        lastActivity: now,
-      };
+      return { ...agent, filesModified, lastActivity: now };
     }
 
     case 'cost_update':
-      return {
-        ...agent,
-        costUsd: event.costUsd,
-        tokensUsed: {
-          input: event.tokens.input,
-          output: event.tokens.output,
-        },
-        lastActivity: now,
-      };
+      return { ...agent, costUsd: event.costUsd, tokensUsed: { input: event.tokens.input, output: event.tokens.output }, lastActivity: now };
 
     case 'completed':
-      return {
-        ...agent,
-        status: 'idle',
-        lastActivity: now,
-      };
+      return { ...agent, status: 'idle', lastActivity: now };
 
     case 'error':
-      return {
-        ...agent,
-        status: 'error',
-        error: event.error,
-        lastActivity: now,
-      };
+      return { ...agent, status: 'error', error: event.error, lastActivity: now };
+
+    case 'session_init':
+      return { ...agent, sessionId: event.sessionId, lastActivity: now };
 
     default:
       return agent;

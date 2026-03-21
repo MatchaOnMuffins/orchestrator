@@ -1,9 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { SpawnAgentPayload, AgentEventPayload } from '../shared/types';
+import type { SpawnAgentPayload, AgentEventPayload, PersistedState, DirEntry } from '../shared/types';
 
 contextBridge.exposeInMainWorld('embedder', {
   spawnAgent: (payload: SpawnAgentPayload): Promise<string> =>
     ipcRenderer.invoke('agent:spawn', payload),
+
+  restoreAgent: (payload: { name: string; prompt: string; color: string; branch: string; sessionId: string | null; repoRoot: string }): Promise<string | null> =>
+    ipcRenderer.invoke('agent:restore', payload),
 
   sendMessage: (agentId: string, message: string): Promise<void> =>
     ipcRenderer.invoke('agent:send-message', agentId, message),
@@ -16,6 +19,18 @@ contextBridge.exposeInMainWorld('embedder', {
 
   getRepoRoot: (cwd: string): Promise<string> =>
     ipcRenderer.invoke('repo:root', cwd),
+
+  pickFolder: (): Promise<string | null> =>
+    ipcRenderer.invoke('dialog:pick-folder'),
+
+  saveState: (data: PersistedState): Promise<void> =>
+    ipcRenderer.invoke('state:save', data),
+
+  loadState: (repoRoot: string): Promise<PersistedState | null> =>
+    ipcRenderer.invoke('state:load', repoRoot),
+
+  readDir: (dirPath: string): Promise<DirEntry[]> =>
+    ipcRenderer.invoke('fs:read-dir', dirPath),
 
   onAgentEvent: (callback: (payload: AgentEventPayload) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: AgentEventPayload) =>

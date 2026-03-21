@@ -1,8 +1,17 @@
-import { ipcMain, BrowserWindow } from 'electron';
-import { IPC, SpawnAgentPayload } from '../shared/types';
+import { ipcMain, BrowserWindow, dialog } from 'electron';
+import * as fs from 'fs';
+import * as path from 'path';
+import { IPC, SpawnAgentPayload, PersistedState, DirEntry } from '../shared/types';
 import { AgentManager, AgentUIEvent } from './agent-manager';
 
 let agentManager: AgentManager | null = null;
+
+const STATE_DIR = '.embedder';
+const STATE_FILE = 'state.json';
+
+function statePath(repoRoot: string): string {
+  return path.join(repoRoot, STATE_DIR, STATE_FILE);
+}
 
 export function setupIpcHandlers(mainWindow: BrowserWindow): AgentManager {
   agentManager = new AgentManager((agentId: string, event: AgentUIEvent) => {
@@ -13,6 +22,13 @@ export function setupIpcHandlers(mainWindow: BrowserWindow): AgentManager {
   ipcMain.handle(IPC.AGENT_SPAWN, (_event, payload: SpawnAgentPayload): string => {
     if (!agentManager) throw new Error('AgentManager not initialised');
     return agentManager.spawnAgent(payload);
+  });
+
+  ipcMain.handle(IPC.AGENT_RESTORE, (_event, payload: {
+    name: string; prompt: string; color: string; branch: string; sessionId: string | null; repoRoot: string;
+  }): string | null => {
+    if (!agentManager) throw new Error('AgentManager not initialised');
+    return agentManager.restoreAgent(payload);
   });
 
   ipcMain.handle(IPC.AGENT_SEND_MESSAGE, (_event, agentId: string, message: string): void => {
@@ -32,6 +48,50 @@ export function setupIpcHandlers(mainWindow: BrowserWindow): AgentManager {
 
   ipcMain.handle(IPC.GET_REPO_ROOT, (_event, cwd: string): string => {
     return AgentManager.getRepoRoot(cwd);
+  });
+
+  ipcMain.handle(IPC.PICK_FOLDER, async (): Promise<string | null> => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openDirectory'],
+      title: 'Open a git repository',
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle(IPC.SAVE_STATE, (_event, data: PersistedState): void => {
+    const dir = path.join(data.repoRoot, STATE_DIR);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(statePath(data.repoRoot), JSON.stringify(data, null, 2), 'utf-8');
+  });
+
+  ipcMain.handle(IPC.LOAD_STATE, (_event, repoRoot: string): PersistedState | null => {
+    const fp = statePath(repoRoot);
+    if (!fs.existsSync(fp)) return null;
+    try {
+      return JSON.parse(fs.readFileSync(fp, 'utf-8')) as PersistedState;
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle(IPC.READ_DIR, (_event, dirPath: string): DirEntry[] => {
+    const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+    return entries
+      .filter((e) => !e.name.startsWith('.') && e.name !== 'node_modules' && e.name !== '__pycache__')
+      .sort((a, b) => {
+        // Directories first, then alphabetical
+        if (a.isDirectory() && !b.isDirectory()) return -1;
+        if (!a.isDirectory() && b.isDirectory()) return 1;
+        return a.name.localeCompare(b.name);
+      })
+      .map((e) => ({
+        name: e.name,
+        path: path.join(dirPath, e.name),
+        isDirectory: e.isDirectory(),
+      }));
   });
 
   ipcMain.handle(IPC.AGENTS_LIST, (): string[] => {

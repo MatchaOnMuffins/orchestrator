@@ -25,7 +25,8 @@ export type AgentUIEvent =
   | { type: 'file_modified'; filePath: string }
   | { type: 'cost_update'; costUsd: number; tokens: { input: number; output: number } }
   | { type: 'completed'; result: string; durationMs: number }
-  | { type: 'error'; error: string };
+  | { type: 'error'; error: string }
+  | { type: 'session_init'; sessionId: string };
 
 // ---------------------------------------------------------------------------
 // Internal per-agent tracking
@@ -182,6 +183,47 @@ export class AgentManager {
     return id;
   }
 
+  restoreAgent(payload: {
+    name: string;
+    prompt: string;
+    color: string;
+    branch: string;
+    sessionId: string | null;
+    repoRoot: string;
+  }): string | null {
+    const worktreePath = path.join(payload.repoRoot, '.worktrees', payload.branch);
+    if (!fs.existsSync(worktreePath)) return null;
+
+    const id = randomUUID();
+    const config: AgentConfig = {
+      id,
+      name: payload.name,
+      prompt: payload.prompt,
+      color: payload.color,
+      repoRoot: payload.repoRoot,
+      worktreePath,
+      branch: payload.branch,
+    };
+
+    const entry: AgentEntry = {
+      config,
+      process: null,
+      sessionId: payload.sessionId,
+      status: 'idle',
+      conversation: [],
+      activeToolCalls: new Map(),
+      filesModified: new Set(),
+      tokens: { input: 0, output: 0 },
+      costUsd: 0,
+      stdoutBuffer: '',
+    };
+
+    this.agents.set(id, entry);
+    // Launch with --resume if we have a session ID to restore Claude's context
+    this.launchProcess(entry, payload.sessionId ?? undefined);
+    return id;
+  }
+
   sendMessage(agentId: string, message: string): void {
     const entry = this.agents.get(agentId);
     if (!entry || !entry.process) return;
@@ -234,14 +276,20 @@ export class AgentManager {
   // Process lifecycle
   // -----------------------------------------------------------------------
 
-  private launchProcess(entry: AgentEntry): void {
-    const args = [
+  private launchProcess(entry: AgentEntry, resumeSessionId?: string): void {
+    const args: string[] = [];
+
+    if (resumeSessionId) {
+      args.push('--resume', resumeSessionId);
+    }
+
+    args.push(
       '-p',
       '--output-format', 'stream-json',
       '--input-format', 'stream-json',
       '--verbose',
       '--dangerously-skip-permissions',
-    ];
+    );
 
     const child = spawn('claude', args, {
       cwd: entry.config.worktreePath,
@@ -367,6 +415,7 @@ export class AgentManager {
     if (msg.subtype === 'init') {
       const init = msg as ClaudeSystemInitMessage;
       entry.sessionId = init.session_id;
+      this.emitEvent(entry.config.id, { type: 'session_init', sessionId: init.session_id });
     }
   }
 
