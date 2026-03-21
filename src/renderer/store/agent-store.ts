@@ -108,6 +108,7 @@ export interface AgentStore {
 
   // Actions
   setRepoRoot: (path: string) => void;
+  closeProject: () => void;                                    // abort all agents, return to picker
   createAgent: () => void;                                     // empty pane, no worktree
   sendMessage: (agentId: string, message: string, images?: import('../../shared/types').ImageAttachment[]) => void;
   interruptAgent: (agentId: string) => void;                   // SIGINT — stop turn, stay alive
@@ -223,6 +224,28 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         paneLayout: buildLayout(allFocused, get().currentPreset),
       }));
     }
+  },
+
+  closeProject: async () => {
+    // Persist current state before clearing (must happen while repoRoot is still set)
+    await persistState(get());
+
+    // Kill all spawned agent processes (they stay alive between turns)
+    for (const [agentId, agent] of Object.entries(get().agents)) {
+      if (agent.config.branch) {
+        window.orchestrator.abortAgent(agentId).catch(() => {});
+      }
+    }
+
+    set({
+      repoRoot: null,
+      agents: {},
+      focusedAgentIds: [],
+      paneLayout: null,
+      currentPreset: 'tiled' as LayoutPreset,
+      tutorialStep: 'welcome' as TutorialStep,
+      tutorialDismissed: false,
+    });
   },
 
   createAgent: () => {
